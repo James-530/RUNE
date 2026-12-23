@@ -3,6 +3,7 @@
     <string name="app_name">RUNE</string>
     <string name="app_tagline">Mystic Cyber Companion</string>
     <string name="foundation_status">Foundation ready. Character not installed yet.</string>
+    <string name="character_interact_action">Interact with RUNE</string>
     <string name="nav_home">Home</string>
     <string name="nav_quests">Quests</string>
     <string name="nav_collection">Collection</string>

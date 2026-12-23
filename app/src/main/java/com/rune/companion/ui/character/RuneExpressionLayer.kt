@@ -12,9 +12,14 @@ fun RuneExpressionLayer(
     idleTimeMs: State<Long>,
     modifier: Modifier = Modifier,
 ) {
+    val isNeutral = expression == RuneExpression.Neutral
     val expressionAsset = rememberRuneAsset(
         path = RuneAssetPaths.expression(expression),
         enabled = anchor != null,
+    )
+    val neutralAsset = rememberRuneAsset(
+        path = RuneAssetPaths.expression(RuneExpression.Neutral),
+        enabled = anchor != null && !isNeutral,
     )
     val blinkAsset = rememberRuneAsset(
         path = RuneAssetPaths.EYES_BLINK,
@@ -24,7 +29,13 @@ fun RuneExpressionLayer(
     Canvas(modifier = modifier) {
         val center = anchor?.toStagePoint() ?: return@Canvas
         val blink = RuneIdleMotion.blinkAmount(idleTimeMs.value)
-        val expressionImage = (expressionAsset as? RuneAssetState.Ready)?.image
+        val selectedImage = (expressionAsset as? RuneAssetState.Ready)?.image
+        val fallbackImage = if (isNeutral) {
+            selectedImage
+        } else {
+            (neutralAsset as? RuneAssetState.Ready)?.image
+        }
+        val expressionImage = selectedImage ?: fallbackImage
         val blinkImage = (blinkAsset as? RuneAssetState.Ready)?.image
 
         if (expressionImage != null) {

@@ -1,5 +1,7 @@
 package com.rune.companion.ui.character
 
+import kotlin.math.min
+
 enum class RuneExpression(val assetName: String) {
     Neutral("neutral"),
     Happy("happy"),
@@ -63,6 +65,68 @@ object RuneStageSpec {
     const val GLYPH_PULSE_PERIOD_MS = 2400L
     const val GLYPH_MIN_ALPHA = 0.65f
     const val GLYPH_MAX_ALPHA = 1f
+}
+
+data class RuneStageFit(
+    val scale: Float,
+    val originX: Float,
+    val originY: Float,
+)
+
+data class RuneStagePoint(
+    val x: Float,
+    val y: Float,
+)
+
+/** Shared stage-fit math used by both rendering and hit testing. */
+object RuneStageGeometry {
+    fun fit(canvasWidth: Float, canvasHeight: Float): RuneStageFit? {
+        if (!canvasWidth.isFinite() || !canvasHeight.isFinite()) return null
+        if (canvasWidth <= 0f || canvasHeight <= 0f) return null
+        val scale = min(
+            canvasWidth / RuneStageSpec.STAGE_WIDTH,
+            canvasHeight / RuneStageSpec.STAGE_HEIGHT,
+        )
+        if (scale <= 0f) return null
+        return RuneStageFit(
+            scale = scale,
+            originX = (canvasWidth - RuneStageSpec.STAGE_WIDTH * scale) / 2f,
+            originY = (canvasHeight - RuneStageSpec.STAGE_HEIGHT * scale) / 2f,
+        )
+    }
+
+    fun toStagePoint(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        x: Float,
+        y: Float,
+    ): RuneStagePoint? {
+        if (!x.isFinite() || !y.isFinite()) return null
+        val fit = fit(canvasWidth, canvasHeight) ?: return null
+        return RuneStagePoint(
+            x = (x - fit.originX) / fit.scale,
+            y = (y - fit.originY) / fit.scale,
+        )
+    }
+
+    fun containsBody(point: RuneStagePoint): Boolean {
+        val minX = RuneStageSpec.BODY_LEFT
+        val maxX = RuneStageSpec.BODY_LEFT + RuneStageSpec.BODY_WIDTH
+        val minY = RuneStageSpec.BODY_TOP - RuneStageSpec.BOB_AMPLITUDE
+        val maxY = RuneStageSpec.BODY_TOP + RuneStageSpec.BODY_HEIGHT +
+            RuneStageSpec.BOB_AMPLITUDE
+        return point.x in minX..maxX && point.y in minY..maxY
+    }
+
+    fun hitsBody(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val stagePoint = toStagePoint(canvasWidth, canvasHeight, x, y) ?: return false
+        return containsBody(stagePoint)
+    }
 }
 
 /** Normalized position (0..1) in the 768 x 900 stage design space. */

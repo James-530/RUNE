@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -24,18 +23,12 @@ internal fun DrawScope.drawRuneImage(
     srcSize: IntSize = IntSize(image.width, image.height),
 ) {
     if (alpha <= 0f) return
-    val scale = min(
-        size.width / RuneStageSpec.STAGE_WIDTH,
-        size.height / RuneStageSpec.STAGE_HEIGHT,
-    )
-    if (scale <= 0f) return
-
-    val originX = (size.width - RuneStageSpec.STAGE_WIDTH * scale) / 2f
-    val originY = (size.height - RuneStageSpec.STAGE_HEIGHT * scale) / 2f
+    val fit = RuneStageGeometry.fit(size.width, size.height) ?: return
+    val scale = fit.scale
     val dstWidth = (width * scale).roundToInt().coerceAtLeast(1)
     val dstHeight = (height * scale).roundToInt().coerceAtLeast(1)
-    val left = (originX + center.x * scale - dstWidth / 2f).roundToInt()
-    val top = (originY + center.y * scale - dstHeight / 2f).roundToInt()
+    val left = (fit.originX + center.x * scale - dstWidth / 2f).roundToInt()
+    val top = (fit.originY + center.y * scale - dstHeight / 2f).roundToInt()
 
     drawImage(
         image = image,

@@ -8,7 +8,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 
 ### Five-screen app shell
 
-- **Home** — Shows the RUNE character stage when a body asset is available; otherwise displays the foundation title screen. No production character artwork is installed yet.
+- **Home** — Shows the RUNE character stage when a body asset is available, with tap interaction; otherwise displays the foundation title screen. No production character artwork is installed yet.
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Placeholder screen only; collection features are not implemented yet.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
@@ -63,10 +63,19 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - Production character artwork is not available yet. Asset folders under `app/src/main/assets/rune/` contain no artwork, and no placeholder art is shipped.
 - Reference images in `docs/design/` are visual targets only and are never packaged into the app.
 
+### Character interaction foundation
+
+- Tapping inside the character's body area triggers a temporary **Happy** reaction with a configurable 800 ms cooldown and 1.8-second reaction duration.
+- Taps outside the body area or during cooldown are ignored. Reactions return to the normal expression automatically while idle bob, blink, hover effects, and glyph animation continue unchanged.
+- Interaction timing uses the existing active idle clock, so reactions and cooldowns freeze when the stage is hidden or the app is paused.
+- Interaction state is temporary and in-memory only; it resets when leaving Home or restarting the app.
+- Logical expression states are ready for Neutral, Happy, Curious, Thinking, Sleepy, and Surprised. Missing expression artwork falls back to Neutral without adding placeholder art.
+- The character stage exposes an accessible **Interact with RUNE** action. Visible expression changes await approved character artwork and measured anchors.
+
 ## Architecture and persistence
 
 - Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
-- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, and progression math. Small controller objects expose state through `StateFlow`.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, and character interaction/geometry logic. Small controller objects expose persisted state through `StateFlow`.
 - The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
 - No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
 
@@ -124,14 +133,14 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, Quick Ball geometry, and character motion logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
 
 ## Current limitations
 
-- Collection functionality, outfits, accessories, and character interactions are not implemented.
-- The Home character stage is a foundation only until production artwork is supplied.
+- Collection functionality, outfits, and accessories are not implemented.
+- The Home character stage and tap interaction are a foundation only until production artwork and anchors are supplied; visible expression changes and additional feedback effects are not available yet.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.

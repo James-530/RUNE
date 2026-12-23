@@ -1,7 +1,7 @@
 # RUNE — Design Notes & Asset Status
 
 Last updated: 2026-12-23
-Overall status: **Visual direction approved. Android foundation and character-rendering foundation built and verified. No production-ready character assets exist yet.**
+Overall status: **Visual direction approved. Android foundation, character-rendering foundation, and character-interaction foundation built and verified. No production-ready character assets exist yet.**
 
 ---
 
@@ -98,6 +98,7 @@ Nothing below exists on disk unless a file path is listed.
 | Artwork runtime exports | `app/src/main/assets/rune/<folder>/rune_*.webp` | **Not started** | Folders exist and are empty (only `.gitkeep` + README); no artwork packaged |
 | Android project foundation | Single `:app` Compose module, package `com.rune.companion` | **Built (2026-12-23)** | Debug APK builds; minimal dark foundation screen only |
 | Android character rendering | Compose layered-2D stage (`ui/character/`) | **Foundation built (2026-12-23)** | Asset loader with cache, body/expression/hover/energy layers, idle bob + blink gated by asset presence, visibility and lifecycle; anchors unset; no artwork present |
+| Android character interaction | Pure interaction engine + stage tap handling (`ui/character/RuneInteraction.kt`, `RuneCharacterStage.kt`) | **Foundation built (2026-12-23)** | Temporary Happy tap reaction with 800 ms cooldown and 1.8 s duration on the existing active idle clock; shared stage-fit/body hit-test geometry; accessible interaction action; Neutral fallback for missing expression art; no persistence, artwork, or extra effects added |
 
 **To unblock Stage 1:** add balance/credits to the OpenCode account or provide a usable image model, or supply the idle-body master directly. Then generate/validate only the full-body idle character and wait for approval before any other asset.
 
@@ -241,3 +242,4 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - **2026-12-23** — Notes created. `RUNE.png` registered as primary visual reference, latest full-body artwork, and approved visual direction (visual draft, not production asset). Older concept sheet retained as secondary reference. Stage 1 recorded as blocked; all other assets recorded as not started. No production-ready assets exist.
 - **2026-12-23** — Android foundation scaffolded (Gradle 9.8.2, AGP 9.4.1 built-in Kotlin 2.2.10, Compose BOM 2026.12.00, compileSdk 37.2 / targetSdk 37 / minSdk 26, package `com.rune.companion`). Runtime artwork folders created under `app/src/main/assets/rune/` (empty). Debug APK build, unit test, and instrumented-test compilation passed without an emulator. No character artwork generated and no character code added.
 - **2026-12-23** — Stage 1 character-rendering foundation implemented under `ui/character/`: cached PNG/WebP asset loader, modular body/expression/hover/energy layers, idle bob + blink clock gated by body asset, stage visibility and `RESUMED` lifecycle, configurable unset `RuneAnchors`, and foundation-screen fallback when artwork is absent. No dependencies, SDK settings, reference images, or artwork added. Build, unit tests and instrumented-test compilation passed.
+- **2026-12-23** — Character interaction foundation implemented under `ui/character/`: pure `RuneInteractionEngine` with configurable cooldown and temporary Happy reaction using the existing active idle clock, shared stage-fit and body hit-test geometry reused by rendering, accessible stage tap action, and Neutral fallback when an expression overlay is unavailable. Interaction state is temporary and in-memory; idle motion, blink, hover, glyph pulse, expression support and anchors are unchanged. No dependencies, persistence, artwork, or extra effects added.
