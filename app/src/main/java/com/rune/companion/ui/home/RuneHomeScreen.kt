@@ -24,6 +24,7 @@ import com.rune.companion.R
 import com.rune.companion.ui.character.RuneAssetPaths
 import com.rune.companion.ui.character.RuneAssetState
 import com.rune.companion.ui.character.RuneCharacterStage
+import com.rune.companion.ui.character.RuneTemporaryPreview
 import com.rune.companion.ui.character.rememberRuneAsset
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.theme.RuneCyan
@@ -34,14 +35,20 @@ import com.rune.companion.ui.theme.RuneViolet
 @Composable
 fun RuneHomeScreen(modifier: Modifier = Modifier) {
     val bodyAsset = rememberRuneAsset(RuneAssetPaths.BODY_IDLE)
+    val previewAsset = rememberRuneAsset(
+        path = RuneTemporaryPreview.REFERENCE_PATH,
+        enabled = RuneTemporaryPreview.ENABLED && bodyAsset !is RuneAssetState.Ready,
+    )
+    val stageBody = (bodyAsset as? RuneAssetState.Ready)?.image
+        ?: (previewAsset as? RuneAssetState.Ready)?.image
     Box(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp),
     ) {
-        if (bodyAsset is RuneAssetState.Ready) {
+        if (stageBody != null) {
             RuneCharacterStage(
-                body = bodyAsset.image,
+                body = stageBody,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

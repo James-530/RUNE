@@ -1,7 +1,7 @@
 # RUNE — Design Notes & Asset Status
 
 Last updated: 2026-12-23
-Overall status: **Visual direction approved. Android foundation, character-rendering foundation, and character-interaction foundation built and verified. No production-ready character assets exist yet.**
+Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, and temporary RUNE.png preview built and verified. No production-ready character assets exist yet.**
 
 ---
 
@@ -193,8 +193,8 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 | Gradle JDK / bytecode | Temurin 21.0.13.1 / Java and Kotlin target 17 |
 | Package / app label | `com.rune.companion` / RUNE |
 | Dependencies | core-ktx 1.20.0, lifecycle-runtime-ktx 2.11.1, activity-compose 1.13.1, Compose UI/graphics/tooling-preview, Material3, plus JUnit/AndroidX test basics. No Room, DataStore, Hilt, Navigation, Coil, or Lottie/Rive yet. |
-| Current UI | `RuneHomeScreen` keeps the dark Mystic Cyber foundation screen and its status text when no body asset exists; when a body image is present, it hosts `RuneCharacterStage` |
-| Runtime artwork folders | `app/src/main/assets/rune/{character, expressions, animations, effects, outfits, accessories}/` created and empty |
+| Current UI | `RuneHomeScreen` hosts `RuneCharacterStage` with the production body when available, otherwise with the temporary `RUNE.png` preview; if neither is available it keeps the dark Mystic Cyber foundation screen and status text |
+| Runtime artwork folders | `app/src/main/assets/rune/{character, expressions, animations, effects, outfits, accessories}/` created and empty; `rune/preview/` contains only the temporary reference preview |
 | Launcher icon | Simple geometric placeholder adaptive icon; final branding comes later |
 
 **compileSdk note:** Compose 1.13.1 AAR metadata requires `minCompileSdk=37` with `minCompileMinorSdk=1` (API 37.1+). Android SDK Platform 37.2 was installed additively via the official Android CLI (`platforms/android-37.2`); existing SDK platforms were not modified. `targetSdk` remains 37.
@@ -214,13 +214,21 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 | Layers | `RuneBodyLayer` (vertical bob), `RuneExpressionLayer` (eyes overlay + blink crossfade), `RuneHoverEffectLayer` (rings + 6-frame hover strip), `RuneEnergyEffectLayer` (glyph glow pulse; motes/particles deferred until artwork exists) |
 | Idle clock | `RuneIdleClock.kt` — one `withFrameNanos` loop; runs only while the loaded body is on the stage, `isVisible` is true, and the lifecycle is `RESUMED`; time freezes on pause and resumes without jumping |
 | Anchors | `RuneAnchors` in `RuneStageSpec.kt` — configurable normalized stage coordinates, all `null` by default; layers skip when their anchor is unset; no guessed positions |
-| Missing artwork | `RuneHomeScreen` keeps the existing foundation title, tagline, divider and status message when no body asset is loaded; no placeholder art or silhouette is drawn |
-| Artwork | Still none present; asset folders remain empty apart from `.gitkeep` |
+| Missing artwork | `RuneHomeScreen` prefers the production body asset, falls back to the temporary `RUNE.png` preview when enabled, and keeps the existing foundation title, tagline, divider and status message when neither is loaded; no placeholder art or silhouette is drawn |
+| Artwork | No production artwork present; runtime artwork folders remain empty apart from `.gitkeep` and the temporary `preview/rune_reference_preview.png` copy |
 
 **Stage 1 foundation verification (2026-12-23, no emulator used):**
 - `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL.
 - Unit tests: existing test plus new `RuneIdleMotionTest` and `RuneStageSpecTest` passed; instrumented-test APK compiled only (not executed).
 - Reference image SHA-256 values re-checked and unchanged.
+
+### Temporary RUNE.png preview (2026-12-23)
+
+- `docs/design/RUNE.png` is copied byte-for-byte to `app/src/main/assets/rune/preview/rune_reference_preview.png`; the original reference remains untouched and has the same SHA-256 as the copy.
+- `RuneTemporaryPreview.kt` holds the preview switch and asset path. `RuneHomeScreen` loads the preview only when production `BODY_IDLE` artwork is unavailable, and retains `FoundationContent` if neither loads.
+- The 1024 × 1536 (2:3) image is displayed through the existing body slot at 512 × 768 design units, the full 2:3 body rectangle in the 768 × 900 stage. Existing stage-fit scaling keeps the full image visible without cropping or distortion, and interaction/geometry behavior is unchanged.
+- The flattened reference has an opaque dark indigo backdrop and baked-in effects. It is a temporary visual preview, not transparent production artwork; layers, expressions, idle bob, and interaction state remain independent of the baked image.
+- Removal: delete the preview PNG and `assets/rune/preview/`, delete `RuneTemporaryPreview.kt`, restore `RuneHomeScreen` to use only `RuneAssetPaths.BODY_IDLE`, and remove these preview notes.
 
 ---
 
@@ -243,3 +251,4 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - **2026-12-23** — Android foundation scaffolded (Gradle 9.8.2, AGP 9.4.1 built-in Kotlin 2.2.10, Compose BOM 2026.12.00, compileSdk 37.2 / targetSdk 37 / minSdk 26, package `com.rune.companion`). Runtime artwork folders created under `app/src/main/assets/rune/` (empty). Debug APK build, unit test, and instrumented-test compilation passed without an emulator. No character artwork generated and no character code added.
 - **2026-12-23** — Stage 1 character-rendering foundation implemented under `ui/character/`: cached PNG/WebP asset loader, modular body/expression/hover/energy layers, idle bob + blink clock gated by body asset, stage visibility and `RESUMED` lifecycle, configurable unset `RuneAnchors`, and foundation-screen fallback when artwork is absent. No dependencies, SDK settings, reference images, or artwork added. Build, unit tests and instrumented-test compilation passed.
 - **2026-12-23** — Character interaction foundation implemented under `ui/character/`: pure `RuneInteractionEngine` with configurable cooldown and temporary Happy reaction using the existing active idle clock, shared stage-fit and body hit-test geometry reused by rendering, accessible stage tap action, and Neutral fallback when an expression overlay is unavailable. Interaction state is temporary and in-memory; idle motion, blink, hover, glyph pulse, expression support and anchors are unchanged. No dependencies, persistence, artwork, or extra effects added.
+- **2026-12-23** — Temporary `RUNE.png` preview added: byte-identical preview copy under `assets/rune/preview/`, `RuneTemporaryPreview.kt` switch/path, and `RuneHomeScreen` fallback that prioritizes production body art, then preview, then foundation content. Original reference image unchanged; no dependencies, stage geometry, interaction, or rendering architecture changes.

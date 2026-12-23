@@ -8,7 +8,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 
 ### Five-screen app shell
 
-- **Home** — Shows the RUNE character stage when a body asset is available, with tap interaction; otherwise displays the foundation title screen. No production character artwork is installed yet.
+- **Home** — Shows the RUNE character stage when a body asset is available, with tap interaction. Production body artwork takes priority; until it exists, Home uses a temporary preview of `RUNE.png`. If neither is available, it displays the foundation title screen.
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Placeholder screen only; collection features are not implemented yet.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
@@ -59,9 +59,9 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 ### Character rendering foundation
 
 - Home includes a layered Compose character stage under `ui/character/` with an asset cache, idle clock, and layers for hover rings, body, expressions, chest energy, and hover core.
-- The stage activates only when the corresponding body asset exists; otherwise Home falls back to the foundation title screen.
-- Production character artwork is not available yet. Asset folders under `app/src/main/assets/rune/` contain no artwork, and no placeholder art is shipped.
-- Reference images in `docs/design/` are visual targets only and are never packaged into the app.
+- Production character artwork is not available yet. When the production body asset is missing, Home falls back to a temporary, byte-identical copy of `docs/design/RUNE.png` for visual preview; if that is unavailable too, Home shows the foundation title screen.
+- The temporary preview is controlled by `RuneTemporaryPreview` in `ui/character/`. It is displayed in the existing full 2:3 character body area without cropping or distortion, and the original reference image in `docs/design/` remains untouched.
+- The preview is a flattened image with an opaque backdrop, not production artwork. Remove `RuneTemporaryPreview.kt`, the preview asset under `app/src/main/assets/rune/preview/`, and its Home fallback once transparent production character art is available.
 
 ### Character interaction foundation
 
@@ -132,7 +132,7 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `quickball/` — floating orb service, views, geometry, and position store
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
-- `app/src/main/assets/rune/` — artwork folders, currently without production artwork
+- `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
 - `app/src/test/` — JVM unit tests for quest, progression, achievement, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
@@ -141,6 +141,6 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 ## Current limitations
 
 - Collection functionality, outfits, and accessories are not implemented.
-- The Home character stage and tap interaction are a foundation only until production artwork and anchors are supplied; visible expression changes and additional feedback effects are not available yet.
+- The Home character stage, tap interaction, and temporary flattened `RUNE.png` preview are foundations only until production artwork and anchors are supplied; visible expression changes, separated effects, and additional feedback are not available yet.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.
