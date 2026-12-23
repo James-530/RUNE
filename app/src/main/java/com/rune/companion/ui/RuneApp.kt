@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rune.companion.ui.achievements.RuneAchievementsScreen
 import com.rune.companion.ui.collection.RuneCollectionScreen
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.home.RuneHomeScreen
@@ -51,8 +52,13 @@ private val RailBreakpoint = 600.dp
 @Composable
 fun RuneApp() {
     var selectedDestination by rememberSaveable { mutableStateOf(RuneDestination.Home) }
-    BackHandler(enabled = selectedDestination != RuneDestination.Home) {
-        selectedDestination = RuneDestination.Home
+    var showAchievements by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showAchievements || selectedDestination != RuneDestination.Home) {
+        if (showAchievements) {
+            showAchievements = false
+        } else {
+            selectedDestination = RuneDestination.Home
+        }
     }
 
     RuneBackdrop(modifier = Modifier.fillMaxSize()) {
@@ -66,12 +72,18 @@ fun RuneApp() {
                     bottomBar = {
                         RuneNavigationBar(
                             selectedDestination = selectedDestination,
-                            onDestinationSelected = { selectedDestination = it },
+                            onDestinationSelected = {
+                                selectedDestination = it
+                                showAchievements = false
+                            },
                         )
                     },
                 ) { innerPadding ->
                     RuneDestinationContent(
                         destination = selectedDestination,
+                        showAchievements = showAchievements,
+                        onOpenAchievements = { showAchievements = true },
+                        onBackFromAchievements = { showAchievements = false },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
@@ -81,10 +93,16 @@ fun RuneApp() {
                 Row(modifier = Modifier.fillMaxSize()) {
                     RuneNavigationRail(
                         selectedDestination = selectedDestination,
-                        onDestinationSelected = { selectedDestination = it },
+                        onDestinationSelected = {
+                            selectedDestination = it
+                            showAchievements = false
+                        },
                     )
                     RuneDestinationContent(
                         destination = selectedDestination,
+                        showAchievements = showAchievements,
+                        onOpenAchievements = { showAchievements = true },
+                        onBackFromAchievements = { showAchievements = false },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -105,13 +123,26 @@ fun RuneApp() {
 @Composable
 private fun RuneDestinationContent(
     destination: RuneDestination,
+    showAchievements: Boolean,
+    onOpenAchievements: () -> Unit,
+    onBackFromAchievements: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (showAchievements) {
+        RuneAchievementsScreen(
+            onBack = onBackFromAchievements,
+            modifier = modifier,
+        )
+        return
+    }
     when (destination) {
         RuneDestination.Home -> RuneHomeScreen(modifier = modifier)
         RuneDestination.Quests -> RuneQuestsScreen(modifier = modifier)
         RuneDestination.Collection -> RuneCollectionScreen(modifier = modifier)
-        RuneDestination.Progression -> RuneProgressionScreen(modifier = modifier)
+        RuneDestination.Progression -> RuneProgressionScreen(
+            onOpenAchievements = onOpenAchievements,
+            modifier = modifier,
+        )
         RuneDestination.Settings -> RuneSettingsScreen(modifier = modifier)
     }
 }

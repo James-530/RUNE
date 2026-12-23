@@ -55,7 +55,10 @@ import com.rune.companion.ui.theme.RuneSurface
 import com.rune.companion.ui.theme.RuneViolet
 
 @Composable
-fun RuneProgressionScreen(modifier: Modifier = Modifier) {
+fun RuneProgressionScreen(
+    onOpenAchievements: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by ProgressionController.uiState.collectAsState()
@@ -132,6 +135,19 @@ fun RuneProgressionScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     ProgressionLevelCard(progress = uiState.progress)
+                    TextButton(
+                        onClick = onOpenAchievements,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = RuneCyan),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.progression_view_achievements),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.progression_footer_note),
                         style = MaterialTheme.typography.bodySmall,

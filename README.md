@@ -11,7 +11,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - **Home** — Shows the RUNE character stage when a body asset is available; otherwise displays the foundation title screen. No production character artwork is installed yet.
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Placeholder screen only; collection features are not implemented yet.
-- **Progression** — Shows current level, total XP, progress toward the next level, and pending level-up banners.
+- **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
 - **Settings** — Controls Quick Ball, including overlay permission, notification permission, and on/off state.
 
 ### Floating Quick Ball
@@ -43,6 +43,19 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - Level-up events are saved until dismissed and survive app restarts.
 - Progression data is stored locally in `rune_progression_state`; failed saves do not publish unsaved XP or claim markers and can retry safely.
 
+### Achievements
+
+- Five persistent milestones are tracked from existing quest claims and progression level:
+  - **First Steps** — claim 1 quest reward
+  - **Dedicated** — claim Daily Check-in on 7 different days
+  - **Rising Star** — reach Level 5
+  - **Quest Master** — claim 25 quest rewards
+  - **Consistent** — claim quest rewards on 30 different days
+- Achievements are a secondary screen opened from Progression; the five primary navigation destinations are unchanged.
+- Unlocked achievement IDs are stored permanently in `rune_achievement_state`. An unlocked achievement stays unlocked and cannot be awarded twice.
+- New unlocks are only published after a successful save; a failed save keeps the previous state and retries on a later refresh. Storage is not written when nothing new unlocks.
+- Achievements do not grant XP or other rewards.
+
 ### Character rendering foundation
 
 - Home includes a layered Compose character stage under `ui/character/` with an asset cache, idle clock, and layers for hover rings, body, expressions, chest energy, and hover core.
@@ -62,6 +75,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 | `quick_ball_position` | Quick Ball orb position |
 | `rune_quest_state` | Daily quest progress and claim ledger |
 | `rune_progression_state` | Total XP, processed claim markers, and pending level-up |
+| `rune_achievement_state` | Permanently unlocked achievement IDs |
 
 ## Requirements
 
@@ -105,18 +119,19 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 - `app/src/main/java/com/rune/companion/`
   - `quests/` — daily quest models, catalog, rules, claim codec, store, and controller
   - `progression/` — level rules, XP synchronization, persistence, and controller
+  - `achievements/` — achievement catalog, rules, persistence, and controller
   - `quickball/` — floating orb service, views, geometry, and position store
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork
-- `app/src/test/` — JVM unit tests for quest, progression, Quick Ball geometry, and character motion logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, Quick Ball geometry, and character motion logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
 
 ## Current limitations
 
-- Collection functionality, outfits, accessories, achievements, and character interactions are not implemented.
+- Collection functionality, outfits, accessories, and character interactions are not implemented.
 - The Home character stage is a foundation only until production artwork is supplied.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.
