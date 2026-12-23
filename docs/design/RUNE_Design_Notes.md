@@ -1,7 +1,7 @@
 # RUNE — Design Notes & Asset Status
 
 Last updated: 2026-12-23
-Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, and temporary RUNE.png preview built and verified. No production-ready character assets exist yet.**
+Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, temporary RUNE.png preview, and Companion Echo Archive built and verified. No production-ready character assets exist yet.**
 
 ---
 
@@ -99,6 +99,7 @@ Nothing below exists on disk unless a file path is listed.
 | Android project foundation | Single `:app` Compose module, package `com.rune.companion` | **Built (2026-12-23)** | Debug APK builds; minimal dark foundation screen only |
 | Android character rendering | Compose layered-2D stage (`ui/character/`) | **Foundation built (2026-12-23)** | Asset loader with cache, body/expression/hover/energy layers, idle bob + blink gated by asset presence, visibility and lifecycle; anchors unset; no artwork present |
 | Android character interaction | Pure interaction engine + stage tap handling (`ui/character/RuneInteraction.kt`, `RuneCharacterStage.kt`) | **Foundation built (2026-12-23)** | Temporary Happy tap reaction with 800 ms cooldown and 1.8 s duration on the existing active idle clock; shared stage-fit/body hit-test geometry; accessible interaction action; Neutral fallback for missing expression art; no persistence, artwork, or extra effects added |
+| Android Companion Echo Archive | Read-only Collection archive (`collection/`, `ui/collection/RuneCollectionScreen.kt`) | **Built (2026-12-23)** | Claimed quest rewards grouped by date newest first with quest title, XP, claim time, total Echo/day summary, unknown-quest fallback, lazy list, lifecycle refresh; reads existing quest ledger only, no new persistence or rewards |
 
 **To unblock Stage 1:** add balance/credits to the OpenCode account or provide a usable image model, or supply the idle-body master directly. Then generate/validate only the full-body idle character and wait for approval before any other asset.
 
@@ -252,3 +253,4 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - **2026-12-23** — Stage 1 character-rendering foundation implemented under `ui/character/`: cached PNG/WebP asset loader, modular body/expression/hover/energy layers, idle bob + blink clock gated by body asset, stage visibility and `RESUMED` lifecycle, configurable unset `RuneAnchors`, and foundation-screen fallback when artwork is absent. No dependencies, SDK settings, reference images, or artwork added. Build, unit tests and instrumented-test compilation passed.
 - **2026-12-23** — Character interaction foundation implemented under `ui/character/`: pure `RuneInteractionEngine` with configurable cooldown and temporary Happy reaction using the existing active idle clock, shared stage-fit and body hit-test geometry reused by rendering, accessible stage tap action, and Neutral fallback when an expression overlay is unavailable. Interaction state is temporary and in-memory; idle motion, blink, hover, glyph pulse, expression support and anchors are unchanged. No dependencies, persistence, artwork, or extra effects added.
 - **2026-12-23** — Temporary `RUNE.png` preview added: byte-identical preview copy under `assets/rune/preview/`, `RuneTemporaryPreview.kt` switch/path, and `RuneHomeScreen` fallback that prioritizes production body art, then preview, then foundation content. Original reference image unchanged; no dependencies, stage geometry, interaction, or rendering architecture changes.
+- **2026-12-23** — Step 7 Companion Echo Archive implemented for Collection: read-only archive of claimed quest rewards grouped by date newest first, summary counts, quest title/XP/claim time cards, unknown quest fallback, useful empty state, resume refresh, and lazy list. Deduplicates by date + quest ID and reads existing `rune_quest_state` without adding persistence, rewards, dependencies, or changes to other systems.

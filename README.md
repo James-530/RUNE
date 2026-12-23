@@ -10,7 +10,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 
 - **Home** — Shows the RUNE character stage when a body asset is available, with tap interaction. Production body artwork takes priority; until it exists, Home uses a temporary preview of `RUNE.png`. If neither is available, it displays the foundation title screen.
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
-- **Collection** — Placeholder screen only; collection features are not implemented yet.
+- **Collection** — Read-only **Companion Echo Archive** showing claimed quest rewards grouped by date, with total Echo and active-day counts.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
 - **Settings** — Controls Quick Ball, including overlay permission, notification permission, and on/off state.
 
@@ -56,6 +56,15 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - New unlocks are only published after a successful save; a failed save keeps the previous state and retries on a later refresh. Storage is not written when nothing new unlocks.
 - Achievements do not grant XP or other rewards.
 
+### Companion Echo Archive
+
+- **Collection** is a read-only chronological archive built from existing quest claim records.
+- Summary cards show the total number of recorded Echoes and how many days have at least one Echo.
+- Claims are grouped by local date, newest first, with each Echo showing the quest title, XP earned, and claim time.
+- Duplicate claims with the same date and quest ID are counted once; unknown or future quest IDs remain visible with an **Unknown Quest** fallback title.
+- The archive refreshes when Collection opens or resumes and uses a lazy list for long histories.
+- Collection adds no new persistence, storage keys, rewards, currencies, or gameplay mechanics, and never writes, deletes, or modifies quest records.
+
 ### Character rendering foundation
 
 - Home includes a layered Compose character stage under `ui/character/` with an asset cache, idle clock, and layers for hover rings, body, expressions, chest energy, and hover core.
@@ -75,7 +84,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 ## Architecture and persistence
 
 - Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
-- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, and character interaction/geometry logic. Small controller objects expose persisted state through `StateFlow`.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
 - The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
 - No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
 
@@ -129,18 +138,19 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `quests/` — daily quest models, catalog, rules, claim codec, store, and controller
   - `progression/` — level rules, XP synchronization, persistence, and controller
   - `achievements/` — achievement catalog, rules, persistence, and controller
+  - `collection/` — read-only Echo Archive models, grouping engine, and controller
   - `quickball/` — floating orb service, views, geometry, and position store
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, Quick Ball geometry, and character motion, interaction, and stage geometry logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
 
 ## Current limitations
 
-- Collection functionality, outfits, and accessories are not implemented.
+- Outfits and accessories are not implemented. Collection is a read-only archive of claimed quest rewards, not an illustrated item gallery.
 - The Home character stage, tap interaction, and temporary flattened `RUNE.png` preview are foundations only until production artwork and anchors are supplied; visible expression changes, separated effects, and additional feedback are not available yet.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.

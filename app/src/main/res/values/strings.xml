@@ -26,7 +26,15 @@
     <string name="quest_claim_reward">Claim Reward</string>
     <string name="quest_unknown_title">Daily Quest</string>
     <string name="quest_unknown_description">Quest details are unavailable.</string>
+    <string name="collection_subtitle">Echoes from your claimed quest rewards.</string>
+    <string name="collection_loading">Loading Echoes…</string>
+    <string name="collection_summary_echoes_label">Recorded Echoes</string>
+    <string name="collection_summary_days_label">Days with Echoes</string>
+    <string name="collection_echo_xp_format">+%1$d XP</string>
+    <string name="collection_echo_time_format">Claimed at %1$s</string>
+    <string name="collection_unknown_quest_title">Unknown Quest</string>
     <string name="collection_empty_message">Nothing collected yet.</string>
+    <string name="collection_empty_hint">Claim a daily quest reward to record your first Echo here.</string>
     <string name="progression_subtitle">Earn XP by claiming daily quests.</string>
     <string name="progression_loading">Loading progression…</string>
     <string name="progression_level_label">LEVEL</string>
