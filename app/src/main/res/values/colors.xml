@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rune_abyss">#FF060818</color>
+    <color name="rune_midnight">#FF0B1030</color>
+    <color name="rune_violet">#FF8928FE</color>
+    <color name="rune_cyan">#FF23E3FF</color>
+    <color name="rune_silver">#FFB8BED3</color>
+    <color name="ic_launcher_background">#FF0B1030</color>
+</resources>

@@ -1,0 +1,74 @@
+package com.rune.companion.quests
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
+
+data class DailyQuestsUiState(
+    val activeDate: String? = null,
+    val quests: List<DailyQuestItem> = emptyList(),
+    val loaded: Boolean = false,
+)
+
+object QuestController {
+    private val _uiState = MutableStateFlow(DailyQuestsUiState())
+    val uiState: StateFlow<DailyQuestsUiState> = _uiState.asStateFlow()
+
+    private var state = DailyQuestState()
+    private var loaded = false
+
+    fun refresh(context: Context) {
+        val today = todayIsoDate()
+        val current = loadStateIfNeeded(context)
+        val updated = DailyQuestEngine.ensureCurrentDay(current, today, DailyQuestCatalog.quests)
+        applyState(context, updated)
+    }
+
+    fun recordEvent(context: Context, event: QuestEvent) {
+        val today = todayIsoDate()
+        val current = loadStateIfNeeded(context)
+        val updated = DailyQuestEngine.recordEvent(current, event, today, DailyQuestCatalog.quests)
+        applyState(context, updated)
+    }
+
+    fun claim(context: Context, questId: String): ClaimResult {
+        val today = todayIsoDate()
+        val current = loadStateIfNeeded(context)
+        val outcome = DailyQuestEngine.claim(
+            state = current,
+            questId = questId,
+            today = today,
+            claimedAtEpochMillis = System.currentTimeMillis(),
+            catalog = DailyQuestCatalog.quests,
+        )
+        applyState(context, outcome.state)
+        return outcome.result
+    }
+
+    private fun loadStateIfNeeded(context: Context): DailyQuestState {
+        if (!loaded) {
+            state = store(context).load(DailyQuestCatalog.quests)
+            loaded = true
+        }
+        return state
+    }
+
+    private fun applyState(context: Context, updated: DailyQuestState) {
+        if (updated != state) {
+            store(context).save(updated, DailyQuestCatalog.quests)
+            state = updated
+        }
+        _uiState.value = DailyQuestsUiState(
+            activeDate = updated.activeDate,
+            quests = DailyQuestEngine.items(updated, DailyQuestCatalog.quests),
+            loaded = true,
+        )
+    }
+
+    private fun store(context: Context): QuestStateStore =
+        QuestStateStore(context.applicationContext)
+
+    private fun todayIsoDate(): String = LocalDate.now().toString()
+}

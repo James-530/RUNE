@@ -1,0 +1,122 @@
+# RUNE
+
+RUNE is a native Android companion app built with Kotlin and Jetpack Compose. It uses the dark purple-and-cyan **Mystic Cyber** visual identity and works entirely offline with local device storage.
+
+Visual direction, reference images, and artwork status are documented in [`docs/design/RUNE_Design_Notes.md`](docs/design/RUNE_Design_Notes.md).
+
+## Current features
+
+### Five-screen app shell
+
+- **Home** — Shows the RUNE character stage when a body asset is available; otherwise displays the foundation title screen. No production character artwork is installed yet.
+- **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
+- **Collection** — Placeholder screen only; collection features are not implemented yet.
+- **Progression** — Shows current level, total XP, progress toward the next level, and pending level-up banners.
+- **Settings** — Controls Quick Ball, including overlay permission, notification permission, and on/off state.
+
+### Floating Quick Ball
+
+- Small draggable orb displayed over other apps using an Android overlay window.
+- Tap the orb to open a menu with **Open RUNE** and **Hide Quick Ball**.
+- Tapping outside closes the menu while the underlying app still receives the tap.
+- Requires the "Display over other apps" permission and runs through a `specialUse` foreground service with a notification. On Android 13+, notification permission is needed to show the notification.
+- Dragging position is saved locally and restored across restarts and screen rotations.
+- Does not use Accessibility services and does not start automatically after reboot.
+
+### Daily Quests
+
+- Three local daily quests reset automatically at local midnight:
+  - **Daily Check-in** — Open RUNE (10 XP)
+  - **Visit the Quest Board** — Open the Quests screen (10 XP)
+  - **Quick Ball Ready** — Have Quick Ball running when opening Quests (15 XP)
+- Completing a quest does not automatically claim its reward; the player must press **Claim Reward**.
+- Claimed rewards are recorded in a persistent claim ledger with date, quest ID, reward XP, and timestamp.
+- Progress and claims survive app restarts and work offline.
+- Claiming is protected against repeated claims for the same quest and date.
+
+### XP and level progression
+
+- Total XP comes from claimed daily quests, read from the quest claim ledger without changing or duplicating it.
+- Each claim is processed once using a saved claim marker, preventing duplicate XP on repeated synchronization or app restarts.
+- The next level requires `100 × current level` additional XP.
+- Progression displays total XP, current level, current-level progress, and the remaining XP needed for the next level.
+- Level-up events are saved until dismissed and survive app restarts.
+- Progression data is stored locally in `rune_progression_state`; failed saves do not publish unsaved XP or claim markers and can retry safely.
+
+### Character rendering foundation
+
+- Home includes a layered Compose character stage under `ui/character/` with an asset cache, idle clock, and layers for hover rings, body, expressions, chest energy, and hover core.
+- The stage activates only when the corresponding body asset exists; otherwise Home falls back to the foundation title screen.
+- Production character artwork is not available yet. Asset folders under `app/src/main/assets/rune/` contain no artwork, and no placeholder art is shipped.
+- Reference images in `docs/design/` are visual targets only and are never packaged into the app.
+
+## Architecture and persistence
+
+- Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, and progression math. Small controller objects expose state through `StateFlow`.
+- The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
+- No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
+
+| Preferences file | Purpose |
+|---|---|
+| `quick_ball_position` | Quick Ball orb position |
+| `rune_quest_state` | Daily quest progress and claim ledger |
+| `rune_progression_state` | Total XP, processed claim markers, and pending level-up |
+
+## Requirements
+
+- Windows, macOS, or Linux with Android Studio 2026.2.2 (or newer)
+- JDK 21 (Temurin 21 recommended) selected as the Gradle JDK
+- Android SDK Platform 37 and Build-Tools 37.0.0
+- Android device or emulator running API 26 or newer
+
+## Build and test
+
+Build the debug APK:
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+
+The debug APK is written to `app\build\outputs\apk\debug\app-debug.apk`.
+
+Run JVM unit tests:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+Build the Android instrumentation test APK:
+
+```powershell
+.\gradlew.bat :app:assembleDebugAndroidTest
+```
+
+Run all three checks together:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+```
+
+On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
+
+## Project layout
+
+- `app/src/main/java/com/rune/companion/`
+  - `quests/` — daily quest models, catalog, rules, claim codec, store, and controller
+  - `progression/` — level rules, XP synchronization, persistence, and controller
+  - `quickball/` — floating orb service, views, geometry, and position store
+  - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
+- `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
+- `app/src/main/assets/rune/` — artwork folders, currently without production artwork
+- `app/src/test/` — JVM unit tests for quest, progression, Quick Ball geometry, and character motion logic
+- `app/src/androidTest/` — Android instrumentation test scaffold
+- `docs/design/` — reference images, design notes, and character asset specification
+- `gradle/` — Gradle wrapper configuration and version catalog
+
+## Current limitations
+
+- Collection functionality, outfits, accessories, achievements, and character interactions are not implemented.
+- The Home character stage is a foundation only until production artwork is supplied.
+- There is no cloud backup or cross-device sync.
+- On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.

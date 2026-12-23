@@ -1,0 +1,243 @@
+# RUNE — Design Notes & Asset Status
+
+Last updated: 2026-12-23
+Overall status: **Visual direction approved. Android foundation and character-rendering foundation built and verified. No production-ready character assets exist yet.**
+
+---
+
+## 1. How to read these notes
+
+| Label | Meaning |
+|---|---|
+| **Reference image** | Visual source of truth. Never overwritten, never cropped for production art, never shipped in the app. |
+| **Approved visual direction** | The look every RUNE asset must match. It is a target, not a shippable asset. |
+| **Visual draft** | Artwork approved as the visual target, but still flattened with backdrop, baked FX, and drawn-in eyes. Not production-ready. |
+| **Production-ready asset** | Clean layered export, transparent background, registered anchors, correct canvas size and format, verified against the visual direction. |
+| **Blocked / Not started** | No file exists. Nothing is assumed to be in progress. |
+
+**Production-ready assets currently in the project: none.**
+
+---
+
+## 2. Reference images (untouched)
+
+| File | Size | SHA-256 | Role | Status |
+|---|---|---|---|---|
+| `docs/design/RUNE.png` | 1024 × 1536 px, 32-bit ARGB PNG | `F295F8CFBD71D4BE089B94C5147D2181C4020F036F756C7BB2F2EB5C721DB16F` | **Primary visual reference** for RUNE's appearance and proportions. Also the **latest full-body artwork** and **approved visual target**. | **Visual draft only** — NOT a production asset |
+| `docs/design/RUNE_ Mystic Cyber Companion.png` | 1312 × 1199 px, PNG | `7979DC6D1EF41D1693EB4D79433304F8724FB51F4B86EA9DF442950416A310F8` | **Secondary reference**: 6 facial expressions, side and back views, 4 action poses, detail callouts, palette swatches, "gold for special moments" rule. | Concept sheet only — NOT a production asset |
+
+Rules for both files:
+- Keep them untouched; never overwrite or edit either file.
+- Superseding rule: `RUNE.png` wins for front-view appearance and proportions. The older sheet is used only for elements `RUNE.png` does not show (expressions, other angles, action poses) and those must be adapted to `RUNE.png`'s design and proportions.
+
+### Why `RUNE.png` is a visual draft, not a production asset
+- Opaque dark indigo backdrop with broad ambient glow.
+- Baked hover FX: thruster plume, ground ripple rings, energy ribbons, floating diamond particles.
+- Eyes are already drawn onto the faceplate (no separate expression layer).
+- Single flattened image; body, FX, and backdrop are not separated.
+
+It must not be cropped from its background, shipped as-is, or treated as a finished game sprite. It is the **target** that production masters are compared against.
+
+---
+
+## 3. Approved visual direction (from `RUNE.png`)
+
+**Identity:** purple-and-cyan "Mystic Cyber" robotic companion. Calm, mysterious, always at your side.
+
+**Proportions & silhouette**
+- Full-body front view, hovering upright, arms relaxed slightly away from the body, legs straight with feet pointed down and close together.
+- Helmet occupies roughly the top 30% of the figure height and is wider than the shoulder line; torso compact; legs long and fully armored.
+- This exact head-to-body ratio and silhouette are locked. No redesign, no larger-head chibi proportion, no shortening of limbs.
+
+**Head & face**
+- Rounded purple crown shell with lilac/pink highlights, segmented top panels, silver/white rim strips framing the sides of the face and chin.
+- Two tall pointed silver-and-purple crest fins; large circular ear modules with glowing cyan ring cores in silver/purple housings.
+- Glossy near-black navy faceplate with subtle faceted highlights; no nose or mouth.
+- Narrow, slanted, leaf-shaped cyan eyes (near-white core + soft cyan bloom), angled symmetrically upward toward the outer corners.
+
+**Armor & body**
+- Dark navy mechanical undersuit at neck, upper arms, joints, inner thighs, hands.
+- Purple chest armor with silver angular trim; purple rounded shoulder pauldrons; purple V-shaped pelvis plate with a small glowing cyan diamond/triangle at its center.
+- Bulky purple forearm gauntlets with silver/lavender upper shells and a circular cyan glow node on each outer side; silver elbow and wrist joints.
+- Silver/lavender front thigh plates with cyan vertical seam lines, round dark knee caps with silver-purple guards, armored shins with cyan accents, layered purple/silver boots with cyan-lit details.
+
+**Cyber Glyph**
+- Centered glowing cyan emblem on the dark sternum plate: an outer diamond outline enclosing a nested chevron/diamond top with a vertical stem ending in a downward-pointing arrowhead. Shape, placement, and cyan bloom are signature and must be preserved.
+
+**Hands & feet**
+- Fully modeled mechanical hands: five articulated digits with visible knuckle segments in silver/gunmetal, dark palms, purple/silver back plates, fingers slightly curled.
+- Detailed hover boots with layered armor, pointed toes, cyan accents, no flat ground contact.
+
+**FX & backdrop (separate layers in production)**
+- Cyan thruster plume under/between the feet, concentric cyan/violet ripple rings at the base, swirling cyan/violet ribbon arcs around the legs, floating cyan diamond/square particles and small dots.
+- FX surround the character and are never part of the body layer.
+
+**Rendering & palette**
+- Clean high-gloss 2D illustration: bold dark linework, smooth/cel gradient shading, strong cyan rim light, violet under-lighting.
+- Violet/purple, lavender highlights, silver/white, deep navy undersuit/faceplate, cyan glows. Gold is reserved for rare/special moments only.
+
+---
+
+## 4. Production-readiness register
+
+Nothing below exists on disk unless a file path is listed.
+
+| Item | Target | Status | Notes |
+|---|---|---|---|
+| Approved visual direction | `docs/design/RUNE.png` | **Approved (draft)** | Target only; not shippable |
+| Stage 1 — `rune_body_idle_master.png` (full-body idle, transparent, blank faceplate, no FX) | 1024 × 1536 RGBA PNG master in `docs/design/source/` | **Blocked** | Image generation unavailable: OpenCode API balance empty; both the default model and a zero-cost alternative were rejected. No candidate output was produced. |
+| `rune_eyes_*` overlays (neutral, happy, curious, thinking, sleepy, surprised, blink) | 320 × 160 px each, registered to faceplate | **Not started** | Deferred until Stage 1 is approved. Do not generate yet. |
+| `rune_glyph_glow` | 256 × 256 px | **Not started** | Deferred |
+| `rune_hover_core_strip` (6 frames) | 1152 × 256 px strip | **Not started** | Deferred; do not generate animations yet |
+| `rune_ring_cyan`, `rune_ring_violet` | 768 × 256 px each | **Not started** | Deferred |
+| `rune_motes_atlas` | 512 × 512 px (4 × 4 grid of 128 px cells) | **Not started** | Deferred |
+| `rune_symbol_question`, `rune_symbol_sleep`, `rune_symbol_alert` | 160 × 160 px each | **Not started** | Deferred |
+| `rune_spark_gold` | 128 × 128 px | **Not started** | Rare/special moments only |
+| Action poses (music, meditate, holo-panel, rising) and their FX | 1024 × 1536 px each | **Not started** | Deferred |
+| Outfits and accessories | Registered overlay layers | **Not started** | Deferred |
+| Artwork runtime exports | `app/src/main/assets/rune/<folder>/rune_*.webp` | **Not started** | Folders exist and are empty (only `.gitkeep` + README); no artwork packaged |
+| Android project foundation | Single `:app` Compose module, package `com.rune.companion` | **Built (2026-12-23)** | Debug APK builds; minimal dark foundation screen only |
+| Android character rendering | Compose layered-2D stage (`ui/character/`) | **Foundation built (2026-12-23)** | Asset loader with cache, body/expression/hover/energy layers, idle bob + blink gated by asset presence, visibility and lifecycle; anchors unset; no artwork present |
+
+**To unblock Stage 1:** add balance/credits to the OpenCode account or provide a usable image model, or supply the idle-body master directly. Then generate/validate only the full-body idle character and wait for approval before any other asset.
+
+---
+
+## 5. Approved asset plan (pending production)
+
+### Layer stack, back to front
+1. `rune_ring_violet` — scale, alpha, slow rotation
+2. `rune_ring_cyan` — scale, alpha
+3. `rune_body_idle` — gentle bob and small tilt
+4. `rune_eyes_<expression>` — crossfade, registered to faceplate
+5. `rune_glyph_glow` — chest glyph pulse, registered
+6. `rune_symbol_<kind>` — pop/fade near head (`?`, `z`, `!`)
+7. `rune_hover_core_strip` — frame-by-frame loop under feet
+8. Motes — procedural particles from atlas, behind and in front of body
+
+### Formats & canvas sizes
+| Asset | Canvas | Format |
+|---|---|---|
+| `rune_body_idle` master | 1024 × 1536 RGBA | PNG master; WebP lossy q90 with alpha for app |
+| `rune_eyes_*` (6 + blink) | 320 × 160 | PNG master; WebP lossless |
+| `rune_glyph_glow` | 256 × 256 | PNG master; WebP lossless |
+| `rune_hover_core_strip` | 1152 × 256 (6 frames of 192 × 256) | PNG master; WebP with alpha |
+| `rune_ring_cyan`, `rune_ring_violet` | 768 × 256 each | PNG master; WebP lossless |
+| `rune_motes_atlas` | 512 × 512 (4 × 4 cells of 128 × 128) | PNG master; WebP lossless |
+| `rune_symbol_*` | 160 × 160 each | PNG master; WebP lossless |
+| `rune_spark_gold` | 128 × 128 | PNG master; WebP lossless |
+| Action poses (later) | 1024 × 1536 each | PNG master; WebP lossy with alpha |
+
+### Stage 1 idle-body definition of done
+- 1024 × 1536 RGBA PNG, true transparent background, clean anti-aliased edges with no backdrop fringe.
+- Full body from helmet crest to feet, centered, matching `RUNE.png` proportions, silhouette, armor shapes, glyph, hands, and feet.
+- Dark glass faceplate left blank (no eyes, no eye glow) so eye overlays can be registered on top.
+- No halo rings, ground circle, hover plume, particles, sparks, ambient glow spill, drop shadow, floor, text, or labels.
+- About 80–100 px of empty padding below the feet for the hover core.
+- No cropping or tracing from either reference image; authored against the references.
+
+### Design-space stage and anchors
+- Body design space: 512 × 768 units, exported at 2× (1024 × 1536 px).
+- Compose stage: 768 × 900 design units so rings and particles are never clipped.
+- Anchor points (faceplate, chest glyph, hands, head top, hover core, ring center) are **TBD** and will be locked from the approved Stage 1 master into `RuneAnchors`; they are not estimated from the reference because master framing may differ slightly.
+
+### Folder layout (runtime folders created 2026-12-23; artwork pending)
+Android `res/` folders cannot be nested, so the organized runtime artwork lives under `app/src/main/assets/rune/` and will be loaded from there when character rendering is approved.
+
+```
+docs/design/
+├─ RUNE.png                              (reference, untouched)
+├─ RUNE_ Mystic Cyber Companion.png      (reference, untouched)
+├─ RUNE_Design_Notes.md                  (this file)
+└─ source/                               (not created yet; production masters, not packaged)
+   ├─ rune_body_idle_master.png
+   ├─ rune_eyes_*_master.png
+   ├─ rune_glyph_glow_master.png
+   ├─ rune_hover_core_strip_master.png
+   ├─ rune_ring_*_master.png
+   ├─ rune_motes_atlas_master.png
+   └─ rune_symbol_*_master.png
+
+app/src/main/assets/rune/                (created; no artwork yet)
+├─ README.md
+├─ character/                            rune_body_idle.webp, rune_pose_*.webp (planned)
+├─ expressions/                          rune_eyes_*.webp, rune_symbol_*.webp (planned)
+├─ animations/                           rune_hover_core_strip.webp, animation loops (planned)
+├─ effects/                              rune_ring_*.webp, rune_motes_atlas.webp, rune_glyph_glow.webp, rune_spark_gold.webp (planned)
+├─ outfits/                              future clothing layers (planned)
+└─ accessories/                          future head/back/hand accessories (planned)
+```
+
+Each empty artwork folder contains only a `.gitkeep` marker.
+
+### Future clothing and accessory layers
+- Drawn over the body in slot order: back accessory → body → outfit → chest glyph/glow → eyes → head/face accessory → FX.
+- Outfits never erase the base character, so removal is instant.
+- Items covering the chest leave the glyph visible or provide a cutout for the glow.
+- Registered to the same 1024 × 1536 body canvas.
+- Gold accents reserved for rare/special items and moments.
+
+---
+
+## 6. Android foundation (built 2026-12-23)
+
+| Setting | Value |
+|---|---|
+| Project root | `C:\Users\coron\Documents\RUNE` — single `:app` module, Kotlin DSL + version catalog |
+| Gradle | 9.8.2 (wrapper; `gradle-9.8.2-all.zip`) |
+| Android Gradle Plugin | 9.4.1 with built-in Kotlin 2.2.10 (no separate Kotlin Android plugin) |
+| Compose compiler | `org.jetbrains.kotlin.plugin.compose` 2.2.10 |
+| Compose | BOM 2026.12.00 (UI/foundation/runtime 1.13.1, Material3 1.5.0) |
+| SDK levels | compileSdk 37 + `compileSdkMinor = 2` (android-37.2), targetSdk 37, minSdk 26 |
+| Gradle JDK / bytecode | Temurin 21.0.13.1 / Java and Kotlin target 17 |
+| Package / app label | `com.rune.companion` / RUNE |
+| Dependencies | core-ktx 1.20.0, lifecycle-runtime-ktx 2.11.1, activity-compose 1.13.1, Compose UI/graphics/tooling-preview, Material3, plus JUnit/AndroidX test basics. No Room, DataStore, Hilt, Navigation, Coil, or Lottie/Rive yet. |
+| Current UI | `RuneHomeScreen` keeps the dark Mystic Cyber foundation screen and its status text when no body asset exists; when a body image is present, it hosts `RuneCharacterStage` |
+| Runtime artwork folders | `app/src/main/assets/rune/{character, expressions, animations, effects, outfits, accessories}/` created and empty |
+| Launcher icon | Simple geometric placeholder adaptive icon; final branding comes later |
+
+**compileSdk note:** Compose 1.13.1 AAR metadata requires `minCompileSdk=37` with `minCompileMinorSdk=1` (API 37.1+). Android SDK Platform 37.2 was installed additively via the official Android CLI (`platforms/android-37.2`); existing SDK platforms were not modified. `targetSdk` remains 37.
+
+**Verification (no emulator used):**
+- `gradlew.bat :app:assembleDebug` → BUILD SUCCESSFUL. APK: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed, 12.4 MB).
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL. 1 unit test passed; instrumented-test APK compiled only (not executed).
+- Reference image SHA-256 values re-checked and unchanged.
+
+### Character-rendering foundation (built 2026-12-23)
+
+| Item | Detail |
+|---|---|
+| Package | `com.rune.companion.ui.character` — no new dependencies |
+| Asset loader | `RuneAssetLoader.kt` decodes transparent artwork from `assets/rune/...` off the main thread into `ImageBitmap`; tries `.png` then `.webp`; process-wide `RuneAssetCache` avoids repeated loads/decodes during recomposition; missing files resolve to `Missing` |
+| Stage | `RuneCharacterStage.kt` — design-space 768 × 900 stage, uniformly scaled and centered; layer order: hover rings → body → expressions → chest glyph glow → hover core |
+| Layers | `RuneBodyLayer` (vertical bob), `RuneExpressionLayer` (eyes overlay + blink crossfade), `RuneHoverEffectLayer` (rings + 6-frame hover strip), `RuneEnergyEffectLayer` (glyph glow pulse; motes/particles deferred until artwork exists) |
+| Idle clock | `RuneIdleClock.kt` — one `withFrameNanos` loop; runs only while the loaded body is on the stage, `isVisible` is true, and the lifecycle is `RESUMED`; time freezes on pause and resumes without jumping |
+| Anchors | `RuneAnchors` in `RuneStageSpec.kt` — configurable normalized stage coordinates, all `null` by default; layers skip when their anchor is unset; no guessed positions |
+| Missing artwork | `RuneHomeScreen` keeps the existing foundation title, tagline, divider and status message when no body asset is loaded; no placeholder art or silhouette is drawn |
+| Artwork | Still none present; asset folders remain empty apart from `.gitkeep` |
+
+**Stage 1 foundation verification (2026-12-23, no emulator used):**
+- `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL.
+- Unit tests: existing test plus new `RuneIdleMotionTest` and `RuneStageSpecTest` passed; instrumented-test APK compiled only (not executed).
+- Reference image SHA-256 values re-checked and unchanged.
+
+---
+
+## 7. Guardrails
+
+- Do not redesign RUNE. No larger-head chibi proportions; preserve `RUNE.png`'s head-to-body ratio.
+- Do not overwrite or edit either reference image.
+- Do not crop the character from its background or use reference crops as production artwork.
+- Do not generate expressions, animation frames, or FX until the current stage is approved.
+- Android character rendering foundation exists; do not generate or add character artwork, anchors, or additional features until explicitly approved.
+- Rendering approach is fixed as layered 2D raster art in Jetpack Compose: no 3D engine, no Lottie/Rive, no extra dependencies.
+- FX are tuned for dark navy/indigo surfaces; the character stage must not be placed on white.
+- Wait for explicit approval between asset stages.
+
+---
+
+## 8. Change log
+
+- **2026-12-23** — Notes created. `RUNE.png` registered as primary visual reference, latest full-body artwork, and approved visual direction (visual draft, not production asset). Older concept sheet retained as secondary reference. Stage 1 recorded as blocked; all other assets recorded as not started. No production-ready assets exist.
+- **2026-12-23** — Android foundation scaffolded (Gradle 9.8.2, AGP 9.4.1 built-in Kotlin 2.2.10, Compose BOM 2026.12.00, compileSdk 37.2 / targetSdk 37 / minSdk 26, package `com.rune.companion`). Runtime artwork folders created under `app/src/main/assets/rune/` (empty). Debug APK build, unit test, and instrumented-test compilation passed without an emulator. No character artwork generated and no character code added.
+- **2026-12-23** — Stage 1 character-rendering foundation implemented under `ui/character/`: cached PNG/WebP asset loader, modular body/expression/hover/energy layers, idle bob + blink clock gated by body asset, stage visibility and `RESUMED` lifecycle, configurable unset `RuneAnchors`, and foundation-screen fallback when artwork is absent. No dependencies, SDK settings, reference images, or artwork added. Build, unit tests and instrumented-test compilation passed.
