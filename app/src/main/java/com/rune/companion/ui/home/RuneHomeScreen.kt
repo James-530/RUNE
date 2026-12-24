@@ -12,15 +12,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
+import com.rune.companion.bond.BondController
 import com.rune.companion.ui.character.RuneAssetPaths
 import com.rune.companion.ui.character.RuneAssetState
 import com.rune.companion.ui.character.RuneCharacterStage
@@ -34,6 +41,8 @@ import com.rune.companion.ui.theme.RuneViolet
 
 @Composable
 fun RuneHomeScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val bodyAsset = rememberRuneAsset(RuneAssetPaths.BODY_IDLE)
     val previewAsset = rememberRuneAsset(
         path = RuneTemporaryPreview.REFERENCE_PATH,
@@ -41,6 +50,23 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
     )
     val stageBody = (bodyAsset as? RuneAssetState.Ready)?.image
         ?: (previewAsset as? RuneAssetState.Ready)?.image
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                BondController.refresh(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        BondController.refresh(context)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -50,10 +76,18 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
             RuneCharacterStage(
                 body = stageBody,
                 modifier = Modifier.fillMaxSize(),
+                onInteractionAccepted = {
+                    BondController.recordInteraction(context)
+                },
             )
         } else {
             FoundationContent(modifier = Modifier.fillMaxSize())
         }
+        RuneBondCard(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp),
+        )
     }
 }
 

@@ -31,12 +31,14 @@ fun RuneCharacterStage(
     anchors: RuneAnchors = RuneAnchors.Unset,
     isVisible: Boolean = true,
     interactionConfig: RuneInteractionConfig = RuneInteractionConfig.Default,
+    onInteractionAccepted: () -> Unit = {},
 ) {
     val isResumed = rememberRuneLifecycleResumed()
     val interactionActive = isVisible && isResumed.value
     val idleTimeMs = rememberRuneIdleTimeMs(active = interactionActive)
     val interactionState = remember { mutableStateOf(RuneInteractionState()) }
     val currentConfig = rememberUpdatedState(interactionConfig)
+    val currentOnAccepted = rememberUpdatedState(onInteractionAccepted)
 
     val displayedExpression by remember(expression) {
         derivedStateOf {
@@ -67,6 +69,7 @@ fun RuneCharacterStage(
                         )
                         if (result.accepted) {
                             interactionState.value = result.state
+                            currentOnAccepted.value()
                         }
                     }
                 }
@@ -80,6 +83,7 @@ fun RuneCharacterStage(
                     )
                     if (result.accepted) {
                         interactionState.value = result.state
+                        currentOnAccepted.value()
                     }
                     true
                 }

@@ -81,10 +81,23 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - Logical expression states are ready for Neutral, Happy, Curious, Thinking, Sleepy, and Surprised. Missing expression artwork falls back to Neutral without adding placeholder art.
 - The character stage exposes an accessible **Interact with RUNE** action. Visible expression changes await approved character artwork and measured anchors.
 
+### Companion Bond
+
+- **Bond** is a persistent relationship level kept separate from XP, player levels, Achievements, and Collection. It adds no currency, items, outfits, or artwork.
+- Bond gains from existing activities:
+  - **Accepted character interactions** — +1 Bond, up to 5 per local calendar day.
+  - **Claimed daily quest rewards** — +2 Bond per unique claim, keyed by date + quest ID.
+  - **Returning on a later day** — +2 Bond when RUNE is opened or resumed on a strictly later local calendar date. The first recorded visit establishes the baseline date and awards 0 Bond.
+- Five cumulative levels: **First Signal** (0), **Echo** (25), **Resonance** (75), **Harmony** (150), and **Mystic Bond** (250).
+- Crossing a threshold records a one-time milestone banner on Home until dismissed; milestones grant no XP or other rewards.
+- Existing unique quest claims are synchronized once, including claims made before this update. Duplicate claim records are counted once.
+- Bond state is stored locally in `rune_bond_state` with save-before-publish behavior; failed saves keep the last saved state and can retry. No other feature's storage format is changed.
+- Home shows a compact Bond card with level, total Bond, and progress; accepted interactions update it immediately. The card overlays the lower Home area without changing the character stage, preview asset, rendering layers, or interaction cooldown rules.
+
 ## Architecture and persistence
 
 - Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
-- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, Bond progression, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
 - The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
 - No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
 
@@ -94,6 +107,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 | `rune_quest_state` | Daily quest progress and claim ledger |
 | `rune_progression_state` | Total XP, processed claim markers, and pending level-up |
 | `rune_achievement_state` | Permanently unlocked achievement IDs |
+| `rune_bond_state` | Bond points, processed claim keys, visit/interaction dates, daily interaction count, and pending milestone |
 
 ## Requirements
 
@@ -139,18 +153,20 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `progression/` — level rules, XP synchronization, persistence, and controller
   - `achievements/` — achievement catalog, rules, persistence, and controller
   - `collection/` — read-only Echo Archive models, grouping engine, and controller
+  - `bond/` — Bond catalog, pure progression engine, persistence store, and controller
   - `quickball/` — floating orb service, views, geometry, and position store
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Quick Ball geometry, and character motion, interaction, and stage geometry logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
 
 ## Current limitations
 
-- Outfits and accessories are not implemented. Collection is a read-only archive of claimed quest rewards, not an illustrated item gallery.
+- Outfits and accessories are not implemented. Collection is a read-only archive of claimed quest rewards, not an illustrated item gallery. Bond levels and milestone banners do not unlock visual rewards or artwork.
+- Bond does not track interaction history beyond the daily cap and last interaction date; it also does not award a new daily return until the app is next opened or resumed on a later date.
 - The Home character stage, tap interaction, and temporary flattened `RUNE.png` preview are foundations only until production artwork and anchors are supplied; visible expression changes, separated effects, and additional feedback are not available yet.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.
