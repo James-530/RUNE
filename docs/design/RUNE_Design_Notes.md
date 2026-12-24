@@ -1,7 +1,7 @@
 # RUNE — Design Notes & Asset Status
 
 Last updated: 2026-12-24
-Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, temporary RUNE.png preview, Companion Echo Archive, and Companion Bond System built and verified. No production-ready character assets exist yet.**
+Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, temporary RUNE.png preview, Companion Echo Archive, Companion Bond System, and Daily Companion Reminder built and verified. No production-ready character assets exist yet.**
 
 ---
 
@@ -101,6 +101,7 @@ Nothing below exists on disk unless a file path is listed.
 | Android character interaction | Pure interaction engine + stage tap handling (`ui/character/RuneInteraction.kt`, `RuneCharacterStage.kt`) | **Foundation built (2026-12-23)** | Temporary Happy tap reaction with 800 ms cooldown and 1.8 s duration on the existing active idle clock; shared stage-fit/body hit-test geometry; accessible interaction action; Neutral fallback for missing expression art; no persistence, artwork, or extra effects added |
 | Android Companion Echo Archive | Read-only Collection archive (`collection/`, `ui/collection/RuneCollectionScreen.kt`) | **Built (2026-12-23)** | Claimed quest rewards grouped by date newest first with quest title, XP, claim time, total Echo/day summary, unknown-quest fallback, lazy list, lifecycle refresh; reads existing quest ledger only, no new persistence or rewards |
 | Android Companion Bond | Persistent relationship progression (`bond/`, `ui/home/RuneBondCard.kt`) | **Built (2026-12-24)** | Separate from XP/levels/Achievements; gains from accepted interactions (capped 5/day), unique claims (+2), and later-day returns (+2; first visit is baseline); five levels, dismissible milestone banner, Home overlay card, local `rune_bond_state`; no artwork or rewards |
+| Android Daily Companion Reminder | Opt-in local daily reminder (`reminder/`, Settings section) | **Built (2026-12-24)** | Off by default at 08:00 local; settings in `rune_reminder_settings`; inexact Doze-friendly one-shot `AlarmManager` chain; separate notification channel; boot/time/timezone/package reschedule; native time picker and permission warnings; no artwork or new dependencies |
 
 **To unblock Stage 1:** add balance/credits to the OpenCode account or provide a usable image model, or supply the idle-body master directly. Then generate/validate only the full-body idle character and wait for approval before any other asset.
 
@@ -240,6 +241,15 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - `RuneCharacterStage` gains an optional accepted-interaction callback; cooldown, timing, geometry, and rendering are unchanged. `MainActivity.onResume()` records the Bond daily visit alongside the existing quest open event.
 - `RuneBondCard` overlays the lower Home area with level, total Bond, progress, and a dismissible one-time milestone banner. The temporary preview asset, stage sizing, layers, and artwork remain unchanged.
 
+### Daily Companion Reminder (built 2026-12-24)
+
+- Pure `ReminderSchedule` computes the next local trigger with `java.time`, handling exact-time boundaries, timezones, DST gaps, and ambiguous fall-back times.
+- `ReminderSettingsStore` uses a separate `rune_reminder_settings` preferences file (default off, 08:00 local) written with `commit()`. No existing preference files or keys are touched.
+- `DailyReminderScheduler` uses `AlarmManager.setAndAllowWhileIdle` as an inexact, Doze-friendly one-shot alarm; no exact-alarm permissions are requested. `DailyReminderReceiver` shows the reminder and schedules the next day.
+- `DailyReminderNotifier` uses the separate `rune_daily_reminder` channel and existing monochrome notification icon; tapping opens RUNE.
+- `ReminderRescheduleReceiver` restores scheduling after boot, time changes, timezone changes, and package replacement. `ReminderController` keeps previous state on scheduling/save failure and publishes `StateFlow` UI state.
+- Settings adds `RuneReminderSection` with enable switch, time display, native Android `TimePickerDialog`, notification permission warnings/request, and an open-notification-settings action. Existing Quick Ball controls are preserved; no Home, character, artwork, navigation, or gameplay systems changed.
+
 ---
 
 ## 7. Guardrails
@@ -264,3 +274,4 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - **2026-12-23** — Temporary `RUNE.png` preview added: byte-identical preview copy under `assets/rune/preview/`, `RuneTemporaryPreview.kt` switch/path, and `RuneHomeScreen` fallback that prioritizes production body art, then preview, then foundation content. Original reference image unchanged; no dependencies, stage geometry, interaction, or rendering architecture changes.
 - **2026-12-23** — Step 7 Companion Echo Archive implemented for Collection: read-only archive of claimed quest rewards grouped by date newest first, summary counts, quest title/XP/claim time cards, unknown quest fallback, useful empty state, resume refresh, and lazy list. Deduplicates by date + quest ID and reads existing `rune_quest_state` without adding persistence, rewards, dependencies, or changes to other systems.
 - **2026-12-24** — Step 8 Companion Bond System implemented: pure Bond engine and catalog, `rune_bond_state` store, controller, Home Bond card with dismissible milestone banner, accepted-interaction callback on `RuneCharacterStage`, Home lifecycle refresh, and daily visit hook in `MainActivity.onResume()`. First visit baseline awards 0 Bond; later dates award +2; accepted interactions +1 up to 5/day; unique claims +2 with one-time historical synchronization. Kept separate from XP, levels, Achievements, Collection, Quick Ball, and character artwork; no dependencies added.
+- **2026-12-24** — Step 9 Daily Companion Reminder implemented: opt-in off-by-default local reminder at a default 08:00 local time in new `rune_reminder_settings`; pure `ReminderSchedule` with timezone/DST tests; inexact one-shot `AlarmManager` scheduling; separate `rune_daily_reminder` notification channel; boot/time/timezone/package reschedule receivers; Settings section with native time picker, permission request/warnings, and failure handling. No new dependencies, exact-alarm permissions, artwork, or changes to existing gameplay, Quick Ball, Home, or navigation systems.

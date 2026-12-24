@@ -93,7 +93,7 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
                 .padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -120,6 +120,21 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                RuneReminderSection(
+                    canPostNotifications = canPostNotifications,
+                    onNotificationPermissionChanged = { granted ->
+                        canPostNotifications = granted
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(28.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(RuneViolet.copy(alpha = 0.28f)),
+                )
+                Spacer(Modifier.height(28.dp))
                 Text(
                     text = stringResource(R.string.quick_ball_title),
                     style = MaterialTheme.typography.titleLarge,

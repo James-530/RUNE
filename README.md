@@ -12,7 +12,17 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Read-only **Companion Echo Archive** showing claimed quest rewards grouped by date, with total Echo and active-day counts.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
-- **Settings** — Controls Quick Ball, including overlay permission, notification permission, and on/off state.
+- **Settings** — Controls the opt-in **Daily Reminder** and Quick Ball, including overlay permission, notification permission, and on/off state.
+
+### Daily Companion Reminder
+
+- Daily Reminder is **off by default** and must be explicitly enabled in Settings. The default time is **08:00** local device time and can be changed with the native Android time picker.
+- When enabled, RUNE schedules one inexact, Doze-friendly local notification each day using `AlarmManager` (`setAndAllowWhileIdle`). No exact-alarm permissions or new dependencies are used.
+- The notification uses a separate **Daily Reminder** channel from Quick Ball and shows **RUNE is waiting** / **Your daily check-in and Bond are ready.** Tapping it opens RUNE.
+- After delivery, the next daily reminder is scheduled automatically. The reminder is also rescheduled after device boot, time changes, timezone changes, and app updates.
+- Enabling on Android 13+ requests notification permission if needed. If permission is denied, the reminder stays off with an explanation; if revoked later, Settings warns that notifications are off and links to notification settings.
+- Scheduling and save failures keep the previous saved state and show an inline error. Settings are stored locally in `rune_reminder_settings`, written with `commit()`.
+- The reminder does not change quest, progression, achievement, collection, Bond, Quick Ball, or character behavior.
 
 ### Floating Quick Ball
 
@@ -97,7 +107,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 ## Architecture and persistence
 
 - Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
-- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, Bond progression, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, Bond progression, reminder scheduling, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
 - The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
 - No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
 
@@ -108,6 +118,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 | `rune_progression_state` | Total XP, processed claim markers, and pending level-up |
 | `rune_achievement_state` | Permanently unlocked achievement IDs |
 | `rune_bond_state` | Bond points, processed claim keys, visit/interaction dates, daily interaction count, and pending milestone |
+| `rune_reminder_settings` | Daily Reminder enabled flag and local reminder time |
 
 ## Requirements
 
@@ -154,11 +165,12 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `achievements/` — achievement catalog, rules, persistence, and controller
   - `collection/` — read-only Echo Archive models, grouping engine, and controller
   - `bond/` — Bond catalog, pure progression engine, persistence store, and controller
+  - `reminder/` — daily reminder schedule engine, settings store, scheduler, notification, receivers, and controller
   - `quickball/` — floating orb service, views, geometry, and position store
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, Quick Ball geometry, and character motion, interaction, and stage geometry logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, reminder scheduling, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
@@ -167,6 +179,7 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 
 - Outfits and accessories are not implemented. Collection is a read-only archive of claimed quest rewards, not an illustrated item gallery. Bond levels and milestone banners do not unlock visual rewards or artwork.
 - Bond does not track interaction history beyond the daily cap and last interaction date; it also does not award a new daily return until the app is next opened or resumed on a later date.
+- Daily Reminder uses inexact alarms, so delivery can be delayed by Doze or OEM battery management (especially Xiaomi/HyperOS). It sends one generic reminder per day, does not skip reminders when the app was already opened, and can be stopped by force-stopping the app until it is opened again.
 - The Home character stage, tap interaction, and temporary flattened `RUNE.png` preview are foundations only until production artwork and anchors are supplied; visible expression changes, separated effects, and additional feedback are not available yet.
 - There is no cloud backup or cross-device sync.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.

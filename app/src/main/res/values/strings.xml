@@ -95,4 +95,19 @@
     <string name="quick_ball_notification_text">Tap to open RUNE, or hide Quick Ball from the notification.</string>
     <string name="quick_ball_accessibility_label">RUNE Quick Ball. Tap to open menu. Drag to move.</string>
     <string name="quick_ball_accessibility_menu_open">RUNE Quick Ball. Menu open. Tap to close menu. Drag to move.</string>
+    <string name="reminder_title">Daily Reminder</string>
+    <string name="reminder_description">Get one local reminder each day at your chosen time. RUNE stays offline.</string>
+    <string name="reminder_loading">Loading reminder settings…</string>
+    <string name="reminder_toggle_label">Daily reminder</string>
+    <string name="reminder_time_format">Remind me at %1$s</string>
+    <string name="reminder_change_time">Change time</string>
+    <string name="reminder_permission_denied">Notification permission is needed to show the daily reminder.</string>
+    <string name="reminder_permission_revoked">Notifications are off. The reminder cannot appear until notifications are allowed.</string>
+    <string name="reminder_open_notification_settings">Open notification settings</string>
+    <string name="reminder_error_schedule">The reminder could not be scheduled. Try again.</string>
+    <string name="reminder_error_save">The reminder setting could not be saved. Try again.</string>
+    <string name="reminder_notification_channel_name">Daily Reminder</string>
+    <string name="reminder_notification_channel_description">Local daily reminder from RUNE.</string>
+    <string name="reminder_notification_title">RUNE is waiting</string>
+    <string name="reminder_notification_text">Your daily check-in and Bond are ready.</string>
 </resources>
