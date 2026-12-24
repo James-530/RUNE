@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.rune.companion.RuneApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ object QuickBallController {
     }
 
     fun show(context: Context): Boolean {
+        if (RuneApplication.recoveryBlocked) return false
         if (!canDrawOverlays(context)) return false
         val intent = Intent(context, QuickBallService::class.java)
             .setAction(QuickBallService.ACTION_SHOW)

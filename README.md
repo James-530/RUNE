@@ -12,7 +12,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Read-only **Companion Echo Archive** showing claimed quest rewards grouped by date, with total Echo and active-day counts.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
-- **Settings** — Controls the opt-in **Daily Reminder** and Quick Ball, including overlay permission, notification permission, and on/off state.
+- **Settings** — Controls the opt-in **Daily Reminder**, Quick Ball (including overlay/notification permissions), and **Local Backup** export/import.
 
 ### Daily Companion Reminder
 
@@ -23,6 +23,17 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - Enabling on Android 13+ requests notification permission if needed. If permission is denied, the reminder stays off with an explanation; if revoked later, Settings warns that notifications are off and links to notification settings.
 - Scheduling and save failures keep the previous saved state and show an inline error. Settings are stored locally in `rune_reminder_settings`, written with `commit()`.
 - The reminder does not change quest, progression, achievement, collection, Bond, Quick Ball, or character behavior.
+
+### Local Backup & Restore
+
+- Settings provides offline **Export Backup** and **Import Backup** using Android's Storage Access Framework. No network, cloud service, or new dependency is used.
+- A backup is a UTF-8 JSON file (`rune-backup-YYYY-MM-DD.json`) with `"format": "rune-backup"`, `"version": 1`, and six sections covering quest progress/claims, progression XP/claim markers/pending level-up, achievements, Bond, Daily Reminder, and the saved Quick Ball position. Derived data (Collection, levels, achievement progress, Bond level) is rebuilt from that state.
+- Export builds the complete deterministic JSON before writing and never changes app data on cancellation or write failure. Import enforces a strict 2 MiB limit and validates UTF-8, JSON structure, required fields, types, dates, IDs, numeric ranges, claim uniqueness, cross-store rules, duplicate object keys, and versions before anything is restored.
+- Import shows a validated summary (claims, XP/level, achievements, Bond, reminder) and requires explicit confirmation. Cancellation never changes data; the validated payload is kept only in memory while confirmation is pending.
+- A confirmed restore first durably writes the complete previous and target states to a private recovery journal (temp file, sync, atomic rename). Only then does it write all six stores with synchronous `commit()`, verify all six match the target, and delete the journal. Any failure rolls all six stores back to the previous state and verifies the rollback; if rollback fails, the journal is retained and the app shows a recovery warning.
+- `RuneApplication` runs startup recovery before any activity, receiver, or service reads persisted state. It finishes a verified target, keeps an intact previous state, or rolls a mixed state back to previous before removing the journal. If recovery cannot complete safely, normal app use is blocked until retry succeeds. Recovery only finishes or rolls back a previously confirmed restore; it never imports an external backup.
+- Successful restore refreshes cached controllers and reconciles the Daily Reminder alarm. A restored Quick Ball position does not move an already-running overlay; it applies the next time Quick Ball starts.
+- Android platform backup and device-to-device transfer are disabled for RUNE data; local JSON export/import is the only backup and restore path. All six preference files, keys, encodings, and defaults are unchanged, and normal Quick Ball drag saving still uses `apply()`.
 
 ### Floating Quick Ball
 
@@ -107,7 +118,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 ## Architecture and persistence
 
 - Single `:app` Android module using Kotlin, Jetpack Compose, and Material 3.
-- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, Bond progression, reminder scheduling, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
+- Pure Kotlin rule engines handle quest rules, claim-ledger encoding, progression math, achievements, collection archive grouping, Bond progression, reminder scheduling, backup JSON parsing/encoding/validation, and character interaction/geometry logic. Small controller objects expose state through `StateFlow`.
 - The Quick Ball overlay uses classic Android Views/Canvas because it is displayed through `WindowManager`.
 - No backend, accounts, cloud sync, or network requirement. All state is stored locally with `SharedPreferences`:
 
@@ -119,6 +130,9 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 | `rune_achievement_state` | Permanently unlocked achievement IDs |
 | `rune_bond_state` | Bond points, processed claim keys, visit/interaction dates, daily interaction count, and pending milestone |
 | `rune_reminder_settings` | Daily Reminder enabled flag and local reminder time |
+
+- `filesDir/restore_journal.json` is a private, temporary restore recovery journal. It is written only during a confirmed restore and deleted after verification (or after recovery finishes); it is never included in backups.
+- Android cloud backup and device-to-device transfer are explicitly disabled (`allowBackup="false"` and exclusion rules in `backup_rules.xml` / `data_extraction_rules.xml`).
 
 ## Requirements
 
@@ -166,11 +180,13 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `collection/` — read-only Echo Archive models, grouping engine, and controller
   - `bond/` — Bond catalog, pure progression engine, persistence store, and controller
   - `reminder/` — daily reminder schedule engine, settings store, scheduler, notification, receivers, and controller
+  - `backup/` — pure JSON parser/writer, backup codec/validator, restore coordinator/journal, and SAF backup controller
   - `quickball/` — floating orb service, views, geometry, and position store
+  - `RuneApplication.kt` — startup restore-journal recovery before app components use persisted state
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, reminder scheduling, Quick Ball geometry, and character motion, interaction, and stage geometry logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, reminder scheduling, backup JSON/codec/validation and restore recovery, Quick Ball geometry, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
@@ -181,5 +197,7 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 - Bond does not track interaction history beyond the daily cap and last interaction date; it also does not award a new daily return until the app is next opened or resumed on a later date.
 - Daily Reminder uses inexact alarms, so delivery can be delayed by Doze or OEM battery management (especially Xiaomi/HyperOS). It sends one generic reminder per day, does not skip reminders when the app was already opened, and can be stopped by force-stopping the app until it is opened again.
 - The Home character stage, tap interaction, and temporary flattened `RUNE.png` preview are foundations only until production artwork and anchors are supplied; visible expression changes, separated effects, and additional feedback are not available yet.
-- There is no cloud backup or cross-device sync.
+- There is no cloud backup or cross-device sync. Platform auto-backup and device-to-device transfer are disabled; backups are user-managed local JSON files only.
+- Backup format is version 1 only; unsupported or future versions are rejected rather than migrated. Backups exclude Android permissions, notification channels/preferences, scheduled alarms, active notifications, running Quick Ball/service state, UI state, and app code/assets. A backup larger than 2 MiB cannot be imported or exported.
+- If a recovery journal is corrupted or cannot be read, the app keeps it and blocks normal use instead of risking partial data; there is no automatic repair or reset path.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.

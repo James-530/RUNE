@@ -217,6 +217,15 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                Spacer(Modifier.height(28.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(RuneViolet.copy(alpha = 0.28f)),
+                )
+                Spacer(Modifier.height(28.dp))
+                RuneBackupSection(modifier = Modifier.fillMaxWidth())
             }
         }
     }

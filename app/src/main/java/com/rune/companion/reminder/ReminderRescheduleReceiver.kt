@@ -3,9 +3,11 @@ package com.rune.companion.reminder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.rune.companion.RuneApplication
 
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        if (RuneApplication.recoveryBlocked) return
         val action = intent?.action ?: return
         if (action !in HANDLED_ACTIONS) return
         val appContext = context.applicationContext

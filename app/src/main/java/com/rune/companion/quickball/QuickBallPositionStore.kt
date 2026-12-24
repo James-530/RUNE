@@ -24,6 +24,12 @@ class QuickBallPositionStore(context: Context) {
             .apply()
     }
 
+    fun saveForRestore(fraction: QuickBallFraction): Boolean =
+        preferences.edit()
+            .putFloat(KEY_X, fraction.x.coerceIn(0f, 1f))
+            .putFloat(KEY_Y, fraction.y.coerceIn(0f, 1f))
+            .commit()
+
     private companion object {
         const val PREFERENCES_NAME = "quick_ball_position"
         const val KEY_X = "x_fraction"

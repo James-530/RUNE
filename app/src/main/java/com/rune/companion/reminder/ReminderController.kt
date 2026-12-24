@@ -23,6 +23,21 @@ object ReminderController {
         publish(current, error = null)
     }
 
+    fun reload(context: Context) {
+        val appContext = context.applicationContext
+        loaded = false
+        val current = loadStateIfNeeded(ReminderSettingsStore(appContext))
+        DailyReminderNotifier.ensureChannel(appContext)
+        val scheduler = DailyReminderScheduler(appContext)
+        val scheduled = if (current.enabled) {
+            scheduler.schedule(current)
+        } else {
+            scheduler.cancel()
+            true
+        }
+        publish(current, error = if (scheduled) null else ReminderError.SCHEDULE_FAILED)
+    }
+
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
         val appContext = context.applicationContext
         val store = ReminderSettingsStore(appContext)

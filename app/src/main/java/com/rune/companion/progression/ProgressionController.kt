@@ -39,6 +39,11 @@ object ProgressionController {
         publish(state)
     }
 
+    fun reload(context: Context) {
+        loaded = false
+        refresh(context)
+    }
+
     fun dismissLevelUp(context: Context) {
         val appContext = context.applicationContext
         val store = ProgressionStateStore(appContext)

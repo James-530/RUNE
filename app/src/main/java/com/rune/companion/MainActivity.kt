@@ -6,10 +6,31 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.rune.companion.bond.BondController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.quests.QuestEvent
 import com.rune.companion.ui.RuneApp
+import com.rune.companion.ui.theme.RuneAbyss
+import com.rune.companion.ui.theme.RuneCyan
+import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneTheme
 
 class MainActivity : ComponentActivity() {
@@ -19,6 +40,20 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        if (RuneApplication.recoveryBlocked) {
+            setContent {
+                RuneTheme {
+                    RuneRecoveryBlockedScreen(
+                        onRetry = {
+                            if ((application as RuneApplication).retryRecovery()) {
+                                recreate()
+                            }
+                        },
+                    )
+                }
+            }
+            return
+        }
         setContent {
             RuneTheme {
                 RuneApp()
@@ -28,7 +63,49 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (RuneApplication.recoveryBlocked) return
         QuestController.recordEvent(applicationContext, QuestEvent.APP_OPENED)
         BondController.recordDailyVisit(applicationContext)
+    }
+}
+
+@Composable
+private fun RuneRecoveryBlockedScreen(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RuneAbyss)
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.recovery_blocked_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = RuneCyan,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.recovery_blocked_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = RuneSilver,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onRetry,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RuneCyan,
+                contentColor = RuneAbyss,
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.recovery_blocked_retry),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }

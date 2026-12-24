@@ -47,6 +47,11 @@ object AchievementController {
         publish(state, snapshot)
     }
 
+    fun reload(context: Context) {
+        loaded = false
+        refresh(context)
+    }
+
     private fun loadStateIfNeeded(store: AchievementStateStore): AchievementState {
         if (!loaded) {
             state = store.load()

@@ -24,7 +24,7 @@ class QuestStateStore(context: Context) {
         )
     }
 
-    fun save(state: DailyQuestState, catalog: List<DailyQuestDefinition>) {
+    fun save(state: DailyQuestState, catalog: List<DailyQuestDefinition>): Boolean {
         val editor = preferences.edit()
         if (state.activeDate == null) {
             editor.remove(KEY_ACTIVE_DATE)
@@ -37,7 +37,7 @@ class QuestStateStore(context: Context) {
             editor.putInt(progressKey(definition.id), progress)
         }
         editor.putStringSet(KEY_CLAIMS, QuestLedgerCodec.encodeAll(state.claims))
-        editor.commit()
+        return editor.commit()
     }
 
     private fun progressKey(questId: String): String = "$KEY_PROGRESS_PREFIX$questId"

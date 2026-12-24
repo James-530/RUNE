@@ -35,6 +35,11 @@ object BondController {
         applyState(store, updated)
     }
 
+    fun reload(context: Context) {
+        loaded = false
+        refresh(context)
+    }
+
     fun recordDailyVisit(context: Context) {
         val store = BondStateStore(context.applicationContext)
         val current = loadStateIfNeeded(store)

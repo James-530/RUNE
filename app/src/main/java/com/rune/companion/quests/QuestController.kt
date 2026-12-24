@@ -26,6 +26,11 @@ object QuestController {
         applyState(context, updated)
     }
 
+    fun reload(context: Context) {
+        loaded = false
+        refresh(context)
+    }
+
     fun recordEvent(context: Context, event: QuestEvent) {
         val today = todayIsoDate()
         val current = loadStateIfNeeded(context)

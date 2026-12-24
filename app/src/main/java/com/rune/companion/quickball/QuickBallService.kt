@@ -21,6 +21,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.rune.companion.MainActivity
 import com.rune.companion.R
+import com.rune.companion.RuneApplication
 import kotlin.math.roundToInt
 
 class QuickBallService : Service() {
@@ -94,6 +95,10 @@ class QuickBallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (RuneApplication.recoveryBlocked) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_SHOW -> showQuickBall()
             ACTION_HIDE -> hideQuickBall()
