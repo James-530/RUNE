@@ -9,21 +9,36 @@ import androidx.compose.ui.graphics.ImageBitmap
 
 @Composable
 fun RuneBodyLayer(
-    body: ImageBitmap,
+    body: ImageBitmap?,
+    idleFrames: List<ImageBitmap>,
     idleTimeMs: State<Long>,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        val bob = RuneIdleMotion.bobOffset(idleTimeMs.value)
-        val center = Offset(
-            x = RuneStageSpec.BODY_LEFT + RuneStageSpec.BODY_WIDTH / 2f,
-            y = RuneStageSpec.BODY_TOP + RuneStageSpec.BODY_HEIGHT / 2f + bob,
+        val timeMs = idleTimeMs.value
+        val frame = idleFrames.getOrNull(
+            RuneIdleMotion.idleFrameIndex(timeMs, idleFrames.size),
         )
-        drawRuneImage(
-            image = body,
-            center = center,
-            width = RuneStageSpec.BODY_WIDTH,
-            height = RuneStageSpec.BODY_HEIGHT,
-        )
+        if (frame != null) {
+            val placement = RuneBodyLayout.placementForFrame(
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+                idleTimeMs = timeMs,
+            )
+            drawRuneImage(
+                image = frame,
+                center = Offset(placement.centerX, placement.centerY),
+                width = placement.width,
+                height = placement.height,
+            )
+        } else if (body != null) {
+            val placement = RuneBodyLayout.fallbackPlacement(timeMs)
+            drawRuneImage(
+                image = body,
+                center = Offset(placement.centerX, placement.centerY),
+                width = placement.width,
+                height = placement.height,
+            )
+        }
     }
 }

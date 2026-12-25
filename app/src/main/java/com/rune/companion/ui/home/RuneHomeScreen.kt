@@ -7,19 +7,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,11 +34,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
 import com.rune.companion.bond.BondController
+import com.rune.companion.customization.CustomizationController
 import com.rune.companion.ui.character.RuneAssetPaths
 import com.rune.companion.ui.character.RuneAssetState
 import com.rune.companion.ui.character.RuneCharacterStage
+import com.rune.companion.ui.character.RuneIdleAnimationState
 import com.rune.companion.ui.character.RuneTemporaryPreview
 import com.rune.companion.ui.character.rememberRuneAsset
+import com.rune.companion.ui.character.rememberRuneIdleAnimation
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
@@ -40,13 +49,25 @@ import com.rune.companion.ui.theme.RuneTheme
 import com.rune.companion.ui.theme.RuneViolet
 
 @Composable
-fun RuneHomeScreen(modifier: Modifier = Modifier) {
+fun RuneHomeScreen(
+    modifier: Modifier = Modifier,
+    onOpenCustomization: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val bodyAsset = rememberRuneAsset(RuneAssetPaths.BODY_IDLE)
+    val customizationState by CustomizationController.uiState.collectAsState()
+    val idleAnimation = rememberRuneIdleAnimation()
+    val idleFrames = (idleAnimation as? RuneIdleAnimationState.Ready)?.frames.orEmpty()
+    val fallbackEnabled = idleAnimation is RuneIdleAnimationState.Missing
+    val bodyAsset = rememberRuneAsset(
+        path = RuneAssetPaths.BODY_IDLE,
+        enabled = fallbackEnabled,
+    )
     val previewAsset = rememberRuneAsset(
         path = RuneTemporaryPreview.REFERENCE_PATH,
-        enabled = RuneTemporaryPreview.ENABLED && bodyAsset !is RuneAssetState.Ready,
+        enabled = fallbackEnabled &&
+            RuneTemporaryPreview.ENABLED &&
+            bodyAsset !is RuneAssetState.Ready,
     )
     val stageBody = (bodyAsset as? RuneAssetState.Ready)?.image
         ?: (previewAsset as? RuneAssetState.Ready)?.image
@@ -55,6 +76,7 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 BondController.refresh(context)
+                CustomizationController.refresh(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -65,6 +87,7 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         BondController.refresh(context)
+        CustomizationController.refresh(context)
     }
 
     Box(
@@ -72,10 +95,12 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .padding(horizontal = 24.dp),
     ) {
-        if (stageBody != null) {
+        if (idleFrames.isNotEmpty() || stageBody != null) {
             RuneCharacterStage(
                 body = stageBody,
                 modifier = Modifier.fillMaxSize(),
+                idleFrames = idleFrames,
+                equippedCosmetics = customizationState.equipped,
                 onInteractionAccepted = {
                     BondController.recordInteraction(context)
                 },
@@ -83,11 +108,27 @@ fun RuneHomeScreen(modifier: Modifier = Modifier) {
         } else {
             FoundationContent(modifier = Modifier.fillMaxSize())
         }
-        RuneBondCard(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
                 .padding(bottom = 12.dp),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RuneBondCard(modifier = Modifier.fillMaxWidth())
+            TextButton(
+                onClick = onOpenCustomization,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = RuneCyan),
+            ) {
+                Text(
+                    text = stringResource(R.string.customization_home_entry),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 

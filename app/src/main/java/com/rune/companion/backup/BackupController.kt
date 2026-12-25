@@ -7,6 +7,7 @@ import com.rune.companion.RuneApplication
 import com.rune.companion.achievements.AchievementController
 import com.rune.companion.bond.BondController
 import com.rune.companion.collection.CollectionController
+import com.rune.companion.customization.CustomizationController
 import com.rune.companion.progression.ProgressionController
 import com.rune.companion.quickball.QuickBallController
 import com.rune.companion.quests.QuestController
@@ -158,6 +159,8 @@ object BackupController {
             .onFailure { Log.w(TAG, "Unable to reload achievement state", it) }
         runCatching { BondController.reload(context) }
             .onFailure { Log.w(TAG, "Unable to reload bond state", it) }
+        runCatching { CustomizationController.reload(context) }
+            .onFailure { Log.w(TAG, "Unable to reload customization state", it) }
         runCatching { CollectionController.refresh(context) }
             .onFailure { Log.w(TAG, "Unable to reload collection state", it) }
         runCatching { ReminderController.reload(context) }

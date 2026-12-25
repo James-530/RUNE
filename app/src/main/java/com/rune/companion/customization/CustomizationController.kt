@@ -1,0 +1,170 @@
+package com.rune.companion.customization
+
+import android.content.Context
+import android.util.Log
+import com.rune.companion.achievements.AchievementStateStore
+import com.rune.companion.bond.BondEngine
+import com.rune.companion.bond.BondStateStore
+import com.rune.companion.progression.ProgressionEngine
+import com.rune.companion.progression.ProgressionStateStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class CosmeticItemUiState(
+    val item: CosmeticItem,
+    val unlockStatus: UnlockStatus,
+    val equipped: Boolean,
+)
+
+data class CustomizationUiState(
+    val loaded: Boolean = false,
+    val equipped: EquippedCosmetics = EquippedCosmetics(),
+    val items: List<CosmeticItemUiState> = emptyList(),
+)
+
+class CustomizationControllerCore(
+    private val store: CustomizationStateStore,
+    private val snapshotProvider: () -> UnlockSnapshot,
+    private val catalog: List<CosmeticItem> = CustomizationCatalog.items,
+    uiStateFlow: MutableStateFlow<CustomizationUiState> = MutableStateFlow(CustomizationUiState()),
+    private val onWarning: (String) -> Unit = {},
+) {
+    val uiState: StateFlow<CustomizationUiState> = uiStateFlow.asStateFlow()
+
+    private val _uiState = uiStateFlow
+    private var state = CustomizationState()
+    private var loaded = false
+
+    fun refresh() {
+        val snapshot = snapshotProvider()
+        val current = loadStateIfNeeded()
+        state = CustomizationEngine.sanitize(current, snapshot, catalog)
+        publish(state, snapshot)
+    }
+
+    fun reload() {
+        loaded = false
+        refresh()
+    }
+
+    fun equip(slot: CosmeticSlot, itemId: String): EquipResult {
+        val snapshot = snapshotProvider()
+        val current = CustomizationEngine.sanitize(loadStateIfNeeded(), snapshot, catalog)
+        state = current
+        val outcome = CustomizationEngine.equip(
+            state = current,
+            slot = slot,
+            itemId = itemId,
+            snapshot = snapshot,
+            catalog = catalog,
+        )
+        if (outcome.result != EquipResult.EQUIPPED) {
+            publish(state, snapshot)
+            return outcome.result
+        }
+        if (outcome.state == state) {
+            publish(state, snapshot)
+            return EquipResult.EQUIPPED
+        }
+        return if (store.save(outcome.state.equipped)) {
+            state = outcome.state
+            publish(state, snapshot)
+            EquipResult.EQUIPPED
+        } else {
+            onWarning("Unable to save customization; keeping last saved state")
+            publish(state, snapshot)
+            EquipResult.SAVE_FAILED
+        }
+    }
+
+    fun unequip(slot: CosmeticSlot): EquipResult =
+        equip(slot, CustomizationCatalog.defaultIdFor(slot))
+
+    private fun loadStateIfNeeded(): CustomizationState {
+        if (!loaded) {
+            state = CustomizationState(equipped = store.load())
+            loaded = true
+        }
+        return state
+    }
+
+    private fun publish(
+        current: CustomizationState,
+        snapshot: UnlockSnapshot,
+    ) {
+        val items = catalog.map { item ->
+            CosmeticItemUiState(
+                item = item,
+                unlockStatus = CustomizationEngine.evaluateUnlock(item, snapshot),
+                equipped = current.equipped.idFor(item.slot) == item.id,
+            )
+        }
+        _uiState.value = CustomizationUiState(
+            loaded = true,
+            equipped = current.equipped,
+            items = items,
+        )
+    }
+}
+
+object CustomizationController {
+    private const val TAG = "CustomizationController"
+
+    private val _uiState = MutableStateFlow(CustomizationUiState())
+    val uiState: StateFlow<CustomizationUiState> = _uiState.asStateFlow()
+
+    private var core: CustomizationControllerCore? = null
+    private var coreContext: Context? = null
+
+    fun refresh(context: Context) {
+        coreFor(context).refresh()
+    }
+
+    fun reload(context: Context) {
+        coreFor(context).reload()
+    }
+
+    fun equip(
+        context: Context,
+        slot: CosmeticSlot,
+        itemId: String,
+    ): EquipResult = coreFor(context).equip(slot, itemId)
+
+    fun unequip(
+        context: Context,
+        slot: CosmeticSlot,
+    ): EquipResult = coreFor(context).unequip(slot)
+
+    private fun coreFor(context: Context): CustomizationControllerCore {
+        val appContext = context.applicationContext
+        val existing = core
+        if (existing != null && coreContext === appContext) {
+            return existing
+        }
+        val created = CustomizationControllerCore(
+            store = CustomizationStateStore(appContext),
+            snapshotProvider = { loadSnapshot(appContext) },
+            uiStateFlow = _uiState,
+            onWarning = { message -> Log.w(TAG, message) },
+        )
+        core = created
+        coreContext = appContext
+        return created
+    }
+
+    private fun loadSnapshot(context: Context): UnlockSnapshot {
+        val bondProgress = BondEngine.progressFor(
+            BondStateStore(context).load().totalPoints,
+        )
+        val levelProgress = ProgressionEngine.levelProgress(
+            ProgressionStateStore(context).load().totalXp,
+        )
+        val achievementState = AchievementStateStore(context).load()
+        return CustomizationEngine.buildSnapshot(
+            bondProgress = bondProgress,
+            levelProgress = levelProgress,
+            achievementState = achievementState,
+        )
+    }
+}

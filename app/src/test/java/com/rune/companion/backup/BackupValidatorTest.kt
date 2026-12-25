@@ -1,5 +1,6 @@
 package com.rune.companion.backup
 
+import com.rune.companion.customization.CustomizationCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -34,6 +35,99 @@ class BackupValidatorTest {
         assertEquals(true, summary.reminderEnabled)
         assertEquals(8, summary.reminderHour)
         assertEquals(30, summary.reminderMinute)
+        assertEquals(3, summary.equippedCosmeticCount)
+    }
+
+    @Test
+    fun unknownCosmeticId_fallsBackToDefault() {
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                customization = dataA().customization.copy(
+                    equippedOutfit = "unknown_outfit",
+                ),
+            ),
+        )
+
+        assertEquals(null, validated.customization.equippedOutfit)
+        assertEquals(
+            dataA().customization.equippedHeadAccessory,
+            validated.customization.equippedHeadAccessory,
+        )
+        assertEquals(
+            dataA().customization.equippedEffect,
+            validated.customization.equippedEffect,
+        )
+    }
+
+    @Test
+    fun wrongSlotCosmeticId_fallsBackToDefault() {
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                customization = BackupCustomization(
+                    equippedOutfit = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+                    equippedHeadAccessory = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                    equippedEffect = CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+                ),
+            ),
+        )
+
+        assertEquals(null, validated.customization.equippedOutfit)
+        assertEquals(null, validated.customization.equippedHeadAccessory)
+        assertEquals(
+            CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+            validated.customization.equippedEffect,
+        )
+    }
+
+    @Test
+    fun lockedCosmeticId_fallsBackToDefault() {
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                customization = BackupCustomization(
+                    equippedOutfit = CustomizationCatalog.OUTFIT_STARLIGHT_SHELL_ID,
+                    equippedHeadAccessory = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+                    equippedEffect = CustomizationCatalog.EFFECT_SOFT_GLOW_ID,
+                ),
+            ),
+        )
+
+        assertEquals(null, validated.customization.equippedOutfit)
+        assertEquals(
+            CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            validated.customization.equippedHeadAccessory,
+        )
+        assertEquals(null, validated.customization.equippedEffect)
+    }
+
+    @Test
+    fun cosmeticUnlocksUseBackupOwnProgressionBondAndAchievements() {
+        val validated = BackupValidator.validateData(
+            dataB().copy(
+                customization = BackupCustomization(
+                    equippedOutfit = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                    equippedHeadAccessory = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+                    equippedEffect = CustomizationCatalog.EFFECT_SOFT_GLOW_ID,
+                ),
+            ),
+        )
+
+        assertEquals(BackupCustomization(), validated.customization)
+        assertEquals(0, BackupValidator.summarize(validated).equippedCosmeticCount)
+    }
+
+    @Test
+    fun defaultCosmeticIds_canonicalizeToNull() {
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                customization = BackupCustomization(
+                    equippedOutfit = CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                    equippedHeadAccessory = CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                    equippedEffect = CustomizationCatalog.DEFAULT_EFFECT_ID,
+                ),
+            ),
+        )
+
+        assertEquals(BackupCustomization(), validated.customization)
     }
 
     @Test

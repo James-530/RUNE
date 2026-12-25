@@ -140,6 +140,14 @@ object BackupCodec {
                 "yFraction" to JsonNumber.of(canonical.quickBall.yFraction),
             ),
         )
+        val customization = JsonObject(
+            linkedMapOf(
+                "equippedOutfit" to canonical.customization.equippedOutfit.toJsonStringOrNull(),
+                "equippedHeadAccessory" to
+                    canonical.customization.equippedHeadAccessory.toJsonStringOrNull(),
+                "equippedEffect" to canonical.customization.equippedEffect.toJsonStringOrNull(),
+            ),
+        )
         return JsonObject(
             linkedMapOf(
                 "quests" to quests,
@@ -148,6 +156,7 @@ object BackupCodec {
                 "bond" to bond,
                 "reminder" to reminder,
                 "quickBall" to quickBall,
+                "customization" to customization,
             ),
         )
     }
@@ -308,6 +317,29 @@ object BackupCodec {
             ),
         )
 
+        val customization = data.entries["customization"]?.let { customizationValue ->
+            val customizationPath = "$path.customization"
+            val customizationObject = asObject(customizationValue, customizationPath)
+            BackupCustomization(
+                equippedOutfit = asNullableString(
+                    requireField(customizationObject, "equippedOutfit", customizationPath),
+                    "$customizationPath.equippedOutfit",
+                ),
+                equippedHeadAccessory = asNullableString(
+                    requireField(
+                        customizationObject,
+                        "equippedHeadAccessory",
+                        customizationPath,
+                    ),
+                    "$customizationPath.equippedHeadAccessory",
+                ),
+                equippedEffect = asNullableString(
+                    requireField(customizationObject, "equippedEffect", customizationPath),
+                    "$customizationPath.equippedEffect",
+                ),
+            )
+        } ?: BackupCustomization()
+
         return BackupData(
             quests = BackupQuests(
                 activeDate = activeDate,
@@ -319,6 +351,7 @@ object BackupCodec {
             bond = bond,
             reminder = reminder,
             quickBall = quickBall,
+            customization = customization,
         )
     }
 

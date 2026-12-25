@@ -5,6 +5,9 @@ import com.rune.companion.achievements.AchievementState
 import com.rune.companion.achievements.AchievementStateStore
 import com.rune.companion.bond.BondState
 import com.rune.companion.bond.BondStateStore
+import com.rune.companion.customization.CustomizationCatalog
+import com.rune.companion.customization.CustomizationStateStore
+import com.rune.companion.customization.EquippedCosmetics
 import com.rune.companion.progression.LevelUpEvent
 import com.rune.companion.progression.ProgressionState
 import com.rune.companion.progression.ProgressionStateStore
@@ -133,6 +136,7 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
         val bond = BondStateStore(appContext).load()
         val reminder = ReminderSettingsStore(appContext).load()
         val quickBall = QuickBallPositionStore(appContext).load()
+        val customization = CustomizationStateStore(appContext).load()
 
         return BackupValidator.canonicalize(
             BackupData(
@@ -177,6 +181,17 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                 quickBall = BackupQuickBall(
                     xFraction = quickBall.x,
                     yFraction = quickBall.y,
+                ),
+                customization = BackupCustomization(
+                    equippedOutfit = customization.outfitId.takeIf {
+                        it != CustomizationCatalog.DEFAULT_OUTFIT_ID
+                    },
+                    equippedHeadAccessory = customization.headAccessoryId.takeIf {
+                        it != CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID
+                    },
+                    equippedEffect = customization.effectId.takeIf {
+                        it != CustomizationCatalog.DEFAULT_EFFECT_ID
+                    },
                 ),
             ),
         )
@@ -226,6 +241,16 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                 pendingMilestoneLevel = data.bond.pendingMilestoneLevel,
             )
             if (!BondStateStore(appContext).save(bondState)) return false
+
+            val customizationState = EquippedCosmetics(
+                outfitId = data.customization.equippedOutfit
+                    ?: CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                headAccessoryId = data.customization.equippedHeadAccessory
+                    ?: CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                effectId = data.customization.equippedEffect
+                    ?: CustomizationCatalog.DEFAULT_EFFECT_ID,
+            )
+            if (!CustomizationStateStore(appContext).save(customizationState)) return false
 
             val reminderSettings = ReminderSettings(
                 enabled = data.reminder.enabled,

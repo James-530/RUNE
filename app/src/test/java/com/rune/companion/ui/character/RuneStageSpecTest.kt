@@ -40,4 +40,30 @@ class RuneStageSpecTest {
         assertEquals("rune/expressions/rune_eyes_surprised", RuneAssetPaths.expression(RuneExpression.Surprised))
         assertEquals(listOf("png", "webp"), RuneAssetPaths.EXTENSIONS)
     }
+
+    @Test
+    fun idleAnimationSpec_andFramePaths_matchSuppliedFrames() {
+        assertEquals(6, RuneStageSpec.IDLE_FRAME_COUNT)
+        assertEquals(180L, RuneStageSpec.IDLE_FRAME_DURATION_MS)
+        assertEquals(
+            listOf(
+                "rune/animations/rune_idle/idle_01",
+                "rune/animations/rune_idle/idle_02",
+                "rune/animations/rune_idle/idle_03",
+                "rune/animations/rune_idle/idle_04",
+                "rune/animations/rune_idle/idle_05",
+                "rune/animations/rune_idle/idle_06",
+            ),
+            (0 until RuneStageSpec.IDLE_FRAME_COUNT).map(RuneAssetPaths::idleFrame),
+        )
+    }
+
+    @Test
+    fun idleAnimationTiming_matchesHomeAndQuickBallSharedSpec() {
+        val frameDuration = RuneStageSpec.IDLE_FRAME_DURATION_MS
+        val cycleDuration = frameDuration * RuneStageSpec.IDLE_FRAME_COUNT
+        assertEquals(1080L, cycleDuration)
+        assertEquals(3600L, RuneStageSpec.BOB_PERIOD_MS)
+        assertEquals(10f, RuneStageSpec.BOB_AMPLITUDE, 0f)
+    }
 }

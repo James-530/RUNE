@@ -24,6 +24,7 @@ data class BackupData(
     val bond: BackupBond,
     val reminder: BackupReminder,
     val quickBall: BackupQuickBall,
+    val customization: BackupCustomization = BackupCustomization(),
 )
 
 data class BackupQuests(
@@ -74,6 +75,12 @@ data class BackupQuickBall(
     val yFraction: Float,
 )
 
+data class BackupCustomization(
+    val equippedOutfit: String? = null,
+    val equippedHeadAccessory: String? = null,
+    val equippedEffect: String? = null,
+)
+
 data class BackupJournal(
     val previous: BackupData,
     val target: BackupData,
@@ -88,6 +95,7 @@ data class BackupSummary(
     val reminderEnabled: Boolean,
     val reminderHour: Int,
     val reminderMinute: Int,
+    val equippedCosmeticCount: Int,
 )
 
 enum class RestoreResult {

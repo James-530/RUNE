@@ -6,6 +6,7 @@ import kotlin.math.sin
 
 /** Pure idle-animation math, kept separate from Compose so it can be unit tested. */
 object RuneIdleMotion {
+    /** Sinusoidal ease-in-out float; velocity is zero at both turnarounds. */
     fun bobOffset(
         timeMs: Long,
         amplitude: Float = RuneStageSpec.BOB_AMPLITUDE,
@@ -15,6 +16,12 @@ object RuneIdleMotion {
         val phase = floorMod(timeMs, periodMs).toDouble() / periodMs.toDouble()
         return (-amplitude * sin(2.0 * PI * phase)).toFloat()
     }
+
+    fun shouldAnimate(
+        isVisible: Boolean,
+        isResumed: Boolean,
+        hasCharacter: Boolean,
+    ): Boolean = isVisible && isResumed && hasCharacter
 
     /** Returns 0 when eyes are open and 1 at the middle of a blink. */
     fun blinkAmount(
@@ -40,6 +47,15 @@ object RuneIdleMotion {
         val frame = floorMod(timeMs / frameDurationMs, frameCount.toLong())
         return frame.toInt()
     }
+
+    fun idleFrameIndex(
+        timeMs: Long,
+        frameCount: Int = RuneStageSpec.IDLE_FRAME_COUNT,
+    ): Int = frameIndex(
+        timeMs = timeMs,
+        frameCount = frameCount,
+        frameDurationMs = RuneStageSpec.IDLE_FRAME_DURATION_MS,
+    )
 
     fun pulseAlpha(
         timeMs: Long,

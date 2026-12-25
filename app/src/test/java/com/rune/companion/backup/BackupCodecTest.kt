@@ -18,7 +18,32 @@ class BackupCodecTest {
         assertEquals(original.data, decoded.data)
         assertTrue(encoded.startsWith("{\n  \"format\": \"rune-backup\""))
         assertTrue(encoded.contains("\"version\": 1"))
+        assertTrue(encoded.contains("\"customization\""))
+        assertTrue(encoded.contains("\"equippedOutfit\""))
+        assertTrue(encoded.contains("\"equippedHeadAccessory\""))
+        assertTrue(encoded.contains("\"equippedEffect\""))
         assertFalse(encoded.startsWith("\uFEFF"))
+    }
+
+    @Test
+    fun oldVersionOneBackupWithoutCustomization_decodesWithDefaults() {
+        val encoded = BackupCodec.encode(BackupTestFixtures.backupA())
+        val root = BackupJson.parse(encoded) as JsonObject
+        val data = root.entries.getValue("data") as JsonObject
+        val oldData = JsonObject(data.entries - "customization")
+        val oldRoot = JsonObject(root.entries + ("data" to oldData))
+
+        val decoded = BackupCodec.decode(BackupJson.write(oldRoot))
+
+        assertEquals(BackupCustomization(), decoded.data.customization)
+        assertEquals(
+            BackupTestFixtures.dataA().copy(customization = BackupCustomization()),
+            decoded.data,
+        )
+        assertEquals(
+            BackupCustomization(),
+            BackupValidator.validateData(decoded.data).customization,
+        )
     }
 
     @Test

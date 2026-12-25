@@ -37,8 +37,11 @@ import androidx.compose.ui.unit.sp
 import com.rune.companion.ui.achievements.RuneAchievementsScreen
 import com.rune.companion.ui.collection.RuneCollectionScreen
 import com.rune.companion.ui.components.RuneBackdrop
+import com.rune.companion.ui.customization.RuneCustomizationScreen
 import com.rune.companion.ui.home.RuneHomeScreen
+import com.rune.companion.ui.navigation.RuneAppNavigationState
 import com.rune.companion.ui.navigation.RuneDestination
+import com.rune.companion.ui.navigation.RuneSecondaryScreen
 import com.rune.companion.ui.progression.RuneProgressionScreen
 import com.rune.companion.ui.quests.RuneQuestsScreen
 import com.rune.companion.ui.settings.RuneSettingsScreen
@@ -53,12 +56,19 @@ private val RailBreakpoint = 600.dp
 fun RuneApp() {
     var selectedDestination by rememberSaveable { mutableStateOf(RuneDestination.Home) }
     var showAchievements by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showAchievements || selectedDestination != RuneDestination.Home) {
-        if (showAchievements) {
-            showAchievements = false
-        } else {
-            selectedDestination = RuneDestination.Home
-        }
+    var showCustomization by rememberSaveable { mutableStateOf(false) }
+    val navigation = RuneAppNavigationState(
+        selectedDestination = selectedDestination,
+        showAchievements = showAchievements,
+        showCustomization = showCustomization,
+    )
+    val applyNavigation: (RuneAppNavigationState) -> Unit = { next ->
+        selectedDestination = next.selectedDestination
+        showAchievements = next.showAchievements
+        showCustomization = next.showCustomization
+    }
+    BackHandler(enabled = navigation.backEnabled) {
+        navigation.onBack()?.let(applyNavigation)
     }
 
     RuneBackdrop(modifier = Modifier.fillMaxSize()) {
@@ -71,19 +81,27 @@ fun RuneApp() {
                     contentWindowInsets = WindowInsets.safeDrawing,
                     bottomBar = {
                         RuneNavigationBar(
-                            selectedDestination = selectedDestination,
-                            onDestinationSelected = {
-                                selectedDestination = it
-                                showAchievements = false
+                            selectedDestination = navigation.selectedDestination,
+                            onDestinationSelected = { destination ->
+                                applyNavigation(navigation.selectDestination(destination))
                             },
                         )
                     },
                 ) { innerPadding ->
                     RuneDestinationContent(
-                        destination = selectedDestination,
-                        showAchievements = showAchievements,
-                        onOpenAchievements = { showAchievements = true },
-                        onBackFromAchievements = { showAchievements = false },
+                        navigation = navigation,
+                        onOpenAchievements = {
+                            applyNavigation(navigation.openAchievements())
+                        },
+                        onBackFromAchievements = {
+                            applyNavigation(navigation.closeAchievements())
+                        },
+                        onOpenCustomization = {
+                            applyNavigation(navigation.openCustomization())
+                        },
+                        onBackFromCustomization = {
+                            applyNavigation(navigation.closeCustomization())
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
@@ -92,17 +110,25 @@ fun RuneApp() {
             } else {
                 Row(modifier = Modifier.fillMaxSize()) {
                     RuneNavigationRail(
-                        selectedDestination = selectedDestination,
-                        onDestinationSelected = {
-                            selectedDestination = it
-                            showAchievements = false
+                        selectedDestination = navigation.selectedDestination,
+                        onDestinationSelected = { destination ->
+                            applyNavigation(navigation.selectDestination(destination))
                         },
                     )
                     RuneDestinationContent(
-                        destination = selectedDestination,
-                        showAchievements = showAchievements,
-                        onOpenAchievements = { showAchievements = true },
-                        onBackFromAchievements = { showAchievements = false },
+                        navigation = navigation,
+                        onOpenAchievements = {
+                            applyNavigation(navigation.openAchievements())
+                        },
+                        onBackFromAchievements = {
+                            applyNavigation(navigation.closeAchievements())
+                        },
+                        onOpenCustomization = {
+                            applyNavigation(navigation.openCustomization())
+                        },
+                        onBackFromCustomization = {
+                            applyNavigation(navigation.closeCustomization())
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -122,21 +148,37 @@ fun RuneApp() {
 
 @Composable
 private fun RuneDestinationContent(
-    destination: RuneDestination,
-    showAchievements: Boolean,
+    navigation: RuneAppNavigationState,
     onOpenAchievements: () -> Unit,
     onBackFromAchievements: () -> Unit,
+    onOpenCustomization: () -> Unit,
+    onBackFromCustomization: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (showAchievements) {
-        RuneAchievementsScreen(
-            onBack = onBackFromAchievements,
-            modifier = modifier,
-        )
-        return
+    when (navigation.secondaryScreen) {
+        RuneSecondaryScreen.CUSTOMIZATION -> {
+            RuneCustomizationScreen(
+                onBack = onBackFromCustomization,
+                modifier = modifier,
+            )
+            return
+        }
+
+        RuneSecondaryScreen.ACHIEVEMENTS -> {
+            RuneAchievementsScreen(
+                onBack = onBackFromAchievements,
+                modifier = modifier,
+            )
+            return
+        }
+
+        null -> Unit
     }
-    when (destination) {
-        RuneDestination.Home -> RuneHomeScreen(modifier = modifier)
+    when (navigation.selectedDestination) {
+        RuneDestination.Home -> RuneHomeScreen(
+            modifier = modifier,
+            onOpenCustomization = onOpenCustomization,
+        )
         RuneDestination.Quests -> RuneQuestsScreen(modifier = modifier)
         RuneDestination.Collection -> RuneCollectionScreen(modifier = modifier)
         RuneDestination.Progression -> RuneProgressionScreen(

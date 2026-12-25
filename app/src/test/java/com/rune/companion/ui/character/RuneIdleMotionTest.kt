@@ -41,6 +41,57 @@ class RuneIdleMotionTest {
     }
 
     @Test
+    fun idleFrameIndex_playsSixFramesAtSharedTimingAndLoopsSeamlessly() {
+        val frameMs = RuneStageSpec.IDLE_FRAME_DURATION_MS
+        val expected = listOf(0, 1, 2, 3, 4, 5)
+        for (frame in expected) {
+            val startMs = frame * frameMs
+            assertEquals(frame, RuneIdleMotion.idleFrameIndex(startMs))
+            assertEquals(frame, RuneIdleMotion.idleFrameIndex(startMs + frameMs - 1L))
+        }
+        val cycleMs = frameMs * RuneStageSpec.IDLE_FRAME_COUNT
+        assertEquals(0, RuneIdleMotion.idleFrameIndex(cycleMs))
+        assertEquals(0, RuneIdleMotion.idleFrameIndex(cycleMs * 2L))
+        assertEquals(1, RuneIdleMotion.idleFrameIndex(cycleMs + frameMs))
+        assertEquals(5, RuneIdleMotion.idleFrameIndex(cycleMs - 1L))
+    }
+
+    @Test
+    fun idleFrameIndex_supportsFallbackFrameCounts() {
+        assertEquals(0, RuneIdleMotion.idleFrameIndex(500L, frameCount = 1))
+        assertEquals(0, RuneIdleMotion.idleFrameIndex(500L, frameCount = 0))
+        for (timeMs in 0L..5000L step 17L) {
+            val index = RuneIdleMotion.idleFrameIndex(timeMs)
+            assertTrue(index in 0 until RuneStageSpec.IDLE_FRAME_COUNT)
+        }
+    }
+
+    @Test
+    fun shouldAnimate_requiresVisibleResumedCharacter() {
+        assertTrue(RuneIdleMotion.shouldAnimate(isVisible = true, isResumed = true, hasCharacter = true))
+        assertTrue(!RuneIdleMotion.shouldAnimate(isVisible = false, isResumed = true, hasCharacter = true))
+        assertTrue(!RuneIdleMotion.shouldAnimate(isVisible = true, isResumed = false, hasCharacter = true))
+        assertTrue(!RuneIdleMotion.shouldAnimate(isVisible = true, isResumed = true, hasCharacter = false))
+    }
+
+    @Test
+    fun bobOffset_isContinuousAndEasedAcrossItsPeriod() {
+        val periodMs = RuneStageSpec.BOB_PERIOD_MS
+        val amplitude = RuneStageSpec.BOB_AMPLITUDE
+        var previous = RuneIdleMotion.bobOffset(0L, amplitude, periodMs)
+        for (timeMs in 16L..periodMs step 16L) {
+            val current = RuneIdleMotion.bobOffset(timeMs, amplitude, periodMs)
+            assertTrue(abs(current - previous) < amplitude * 0.05f)
+            previous = current
+        }
+        assertEquals(
+            RuneIdleMotion.bobOffset(0L, amplitude, periodMs),
+            RuneIdleMotion.bobOffset(periodMs, amplitude, periodMs),
+            0.001f,
+        )
+    }
+
+    @Test
     fun pulseAlpha_staysWithinConfiguredBounds() {
         for (timeMs in 0L..5000L step 41L) {
             val alpha = RuneIdleMotion.pulseAlpha(timeMs, periodMs = 2400L, minAlpha = 0.65f, maxAlpha = 1f)

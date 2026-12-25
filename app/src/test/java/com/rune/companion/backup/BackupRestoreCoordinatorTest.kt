@@ -1,5 +1,6 @@
 package com.rune.companion.backup
 
+import com.rune.companion.customization.CustomizationCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -249,6 +250,59 @@ class BackupRestoreCoordinatorTest {
         assertEquals(mixed, store.current)
         assertTrue(store.applied.isEmpty())
         assertTrue(journalFile().exists())
+    }
+
+    @Test
+    fun restoreAppliesAndVerifiesCustomization() {
+        val store = FakeStateStore(target)
+
+        val result = BackupRestoreCoordinator(store, journalStore()).restore(previous)
+
+        assertEquals(RestoreResult.SUCCESS, result)
+        assertEquals(previous.customization, store.current.customization)
+    }
+
+    @Test
+    fun restoreSanitizesInvalidCustomizationBeforeApply() {
+        val store = FakeStateStore(previous)
+        val targetWithInvalidCustomization = target.copy(
+            customization = BackupCustomization(
+                equippedOutfit = "unknown_outfit",
+                equippedHeadAccessory = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                equippedEffect = CustomizationCatalog.EFFECT_SOFT_GLOW_ID,
+            ),
+        )
+
+        val result = BackupRestoreCoordinator(store, journalStore())
+            .restore(targetWithInvalidCustomization)
+
+        assertEquals(RestoreResult.SUCCESS, result)
+        assertEquals(BackupCustomization(), store.current.customization)
+    }
+
+    @Test
+    fun restoreFailure_rollsBackCustomizationState() {
+        val store = FakeStateStore(previous)
+        val partiallyApplied = target.copy(
+            customization = BackupCustomization(
+                equippedOutfit = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            ),
+        )
+        store.applyBehavior = { fake, call, data ->
+            if (call == 1) {
+                fake.current = partiallyApplied
+                false
+            } else {
+                fake.current = data
+                true
+            }
+        }
+
+        val result = BackupRestoreCoordinator(store, journalStore()).restore(target)
+
+        assertEquals(RestoreResult.FAILED_ROLLED_BACK, result)
+        assertEquals(previous.customization, store.current.customization)
+        assertEquals(previous, store.current)
     }
 
     @Test

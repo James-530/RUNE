@@ -108,7 +108,8 @@ class QuickBallWheelView(
     }
     private val characterRect = RectF()
 
-    private var characterBitmap: Bitmap? = null
+    private var characterFrames: List<Bitmap> = emptyList()
+    private var fallbackCharacterBitmap: Bitmap? = null
     private var availableActions: Set<QuickBallAction> = QuickBallAction.wheelOrder.toSet()
     private var dockSide = side
 
@@ -135,7 +136,7 @@ class QuickBallWheelView(
     private var transitionProgress = 1f
     private var transitionOrbRelX = 0f
     private var transitionOrbRelY = 0f
-    private var idleStartTimeMs = 0L
+    private var characterIdleElapsedMs = 0L
 
     private var frameScheduled = false
     private var lastFrameTimeMs = 0L
@@ -148,8 +149,9 @@ class QuickBallWheelView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    fun setCharacterBitmap(bitmap: Bitmap?) {
-        characterBitmap = bitmap
+    fun setCharacter(character: QuickBallCharacter?) {
+        characterFrames = character?.frames.orEmpty()
+        fallbackCharacterBitmap = character?.fallbackBitmap
         invalidate()
     }
 
@@ -177,7 +179,7 @@ class QuickBallWheelView(
         gestureMode = QuickBallWheelGestureMode.NONE
         interactive = false
         revealed = true
-        idleStartTimeMs = SystemClock.uptimeMillis()
+        characterIdleElapsedMs = 0L
         invalidate()
         scheduleFrame()
     }
@@ -452,23 +454,31 @@ class QuickBallWheelView(
     }
 
     private fun scheduleFrame() {
-        if (frameScheduled || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        if (
+            frameScheduled ||
+            !isAttachedToWindow ||
+            windowVisibility != VISIBLE ||
+            !isShown
+        ) {
+            return
+        }
         frameScheduled = true
         postOnAnimation(frameRunnable)
     }
 
     private fun doFrame() {
         frameScheduled = false
-        if (!isAttachedToWindow || windowVisibility != VISIBLE) {
+        if (!isAttachedToWindow || windowVisibility != VISIBLE || !isShown) {
             lastFrameTimeMs = 0L
             return
         }
         val now = SystemClock.uptimeMillis()
-        val deltaMs = if (lastFrameTimeMs == 0L) {
-            0f
+        val rawDeltaMs = if (lastFrameTimeMs == 0L) {
+            0L
         } else {
-            (now - lastFrameTimeMs).coerceAtMost(40L).toFloat()
+            (now - lastFrameTimeMs).coerceAtMost(MAX_IDLE_FRAME_STEP_MS)
         }
+        val deltaMs = rawDeltaMs.coerceAtMost(MAX_TRANSITION_FRAME_STEP_MS).toFloat()
         lastFrameTimeMs = now
         var needsAnotherFrame = false
 
@@ -490,7 +500,7 @@ class QuickBallWheelView(
                 transitionMode == TransitionMode.REVEAL && transitionProgress >= 1f -> {
                     transitionMode = TransitionMode.NONE
                     interactive = true
-                    idleStartTimeMs = now
+                    characterIdleElapsedMs = 0L
                     actions.onRevealFinished()
                     needsAnotherFrame = true
                 }
@@ -525,7 +535,15 @@ class QuickBallWheelView(
             }
         }
 
-        if (revealed && transitionMode == TransitionMode.NONE && interactive) {
+        val characterAnimationActive = QuickBallIdleAnimation.shouldRun(
+            revealed = revealed,
+            interactive = interactive,
+            transitionInProgress = transitionMode != TransitionMode.NONE,
+            windowVisible = isAttachedToWindow && windowVisibility == VISIBLE && isShown,
+            attached = isAttachedToWindow,
+        )
+        if (characterAnimationActive) {
+            characterIdleElapsedMs += rawDeltaMs
             needsAnotherFrame = true
             invalidate()
         }
@@ -676,17 +694,33 @@ class QuickBallWheelView(
         scale: Float,
     ) {
         val characterHeight = QuickBallWheelGeometry.CHARACTER_HEIGHT_DP * unit
-        val bitmap = characterBitmap
+        val frame = if (characterFrames.isNotEmpty()) {
+            characterFrames[
+                QuickBallIdleAnimation.frameIndex(
+                    elapsedMs = characterIdleElapsedMs,
+                    frameCount = characterFrames.size,
+                )
+            ]
+        } else {
+            null
+        }
+        val bitmap = frame ?: fallbackCharacterBitmap
         val aspect = if (bitmap != null && bitmap.height > 0) {
             bitmap.width.toFloat() / bitmap.height.toFloat()
         } else {
             2f / 3f
         }
         val characterWidth = characterHeight * aspect
-        val idleElapsed = SystemClock.uptimeMillis() - idleStartTimeMs
-        val bob = if (transitionMode == TransitionMode.NONE && interactive) {
+        val animationActive = QuickBallIdleAnimation.shouldRun(
+            revealed = revealed,
+            interactive = interactive,
+            transitionInProgress = transitionMode != TransitionMode.NONE,
+            windowVisible = isAttachedToWindow && windowVisibility == VISIBLE && isShown,
+            attached = isAttachedToWindow,
+        )
+        val bob = if (animationActive) {
             RuneIdleMotion.bobOffset(
-                timeMs = idleElapsed,
+                timeMs = characterIdleElapsedMs,
                 amplitude = RuneStageSpec.BOB_AMPLITUDE * characterHeight / RuneStageSpec.BODY_HEIGHT,
                 periodMs = RuneStageSpec.BOB_PERIOD_MS,
             )
@@ -774,5 +808,7 @@ class QuickBallWheelView(
         const val EXPAND_DURATION_MS = 210f
         const val COLLAPSE_DURATION_MS = 170f
         const val SNAP_DURATION_MS = 160f
+        const val MAX_TRANSITION_FRAME_STEP_MS = 40L
+        const val MAX_IDLE_FRAME_STEP_MS = 250L
     }
 }

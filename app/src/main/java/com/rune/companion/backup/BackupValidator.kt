@@ -1,8 +1,13 @@
 package com.rune.companion.backup
 
 import com.rune.companion.achievements.AchievementCatalog
+import com.rune.companion.achievements.AchievementState
 import com.rune.companion.bond.BondCatalog
 import com.rune.companion.bond.BondEngine
+import com.rune.companion.customization.CosmeticSlot
+import com.rune.companion.customization.CustomizationCatalog
+import com.rune.companion.customization.CustomizationEngine
+import com.rune.companion.customization.UnlockSnapshot
 import com.rune.companion.progression.ProgressionEngine
 import com.rune.companion.quests.DailyQuestCatalog
 import java.time.LocalDate
@@ -42,6 +47,12 @@ object BackupValidator {
         )
         validateReminder(data.reminder)
         validateQuickBall(data.quickBall)
+        val customization = validateCustomization(
+            customization = data.customization,
+            progression = progression,
+            bond = bond,
+            achievements = achievements,
+        )
 
         return canonicalize(
             BackupData(
@@ -51,6 +62,7 @@ object BackupValidator {
                 bond = bond,
                 reminder = data.reminder,
                 quickBall = data.quickBall,
+                customization = customization,
             ),
         )
     }
@@ -67,6 +79,11 @@ object BackupValidator {
             reminderEnabled = canonical.reminder.enabled,
             reminderHour = canonical.reminder.hour,
             reminderMinute = canonical.reminder.minute,
+            equippedCosmeticCount = listOf(
+                canonical.customization.equippedOutfit,
+                canonical.customization.equippedHeadAccessory,
+                canonical.customization.equippedEffect,
+            ).count { it != null },
         )
     }
 
@@ -102,6 +119,12 @@ object BackupValidator {
             ),
             bond = data.bond.copy(
                 processedClaimKeys = data.bond.processedClaimKeys.sorted().toSet(),
+            ),
+            customization = validateCustomization(
+                customization = data.customization,
+                progression = data.progression,
+                bond = data.bond,
+                achievements = data.achievements,
             ),
         )
     }
@@ -219,6 +242,49 @@ object BackupValidator {
             }
         }
         return bond
+    }
+
+    private fun validateCustomization(
+        customization: BackupCustomization,
+        progression: BackupProgression,
+        bond: BackupBond,
+        achievements: BackupAchievements,
+    ): BackupCustomization {
+        val snapshot = CustomizationEngine.buildSnapshot(
+            bondProgress = BondEngine.progressFor(bond.totalPoints),
+            levelProgress = ProgressionEngine.levelProgress(progression.totalXp),
+            achievementState = AchievementState(unlockedIds = achievements.unlockedIds),
+        )
+        return BackupCustomization(
+            equippedOutfit = sanitizeCosmeticId(
+                itemId = customization.equippedOutfit,
+                slot = CosmeticSlot.OUTFIT,
+                snapshot = snapshot,
+            ),
+            equippedHeadAccessory = sanitizeCosmeticId(
+                itemId = customization.equippedHeadAccessory,
+                slot = CosmeticSlot.HEAD_ACCESSORY,
+                snapshot = snapshot,
+            ),
+            equippedEffect = sanitizeCosmeticId(
+                itemId = customization.equippedEffect,
+                slot = CosmeticSlot.EFFECT,
+                snapshot = snapshot,
+            ),
+        )
+    }
+
+    private fun sanitizeCosmeticId(
+        itemId: String?,
+        slot: CosmeticSlot,
+        snapshot: UnlockSnapshot,
+    ): String? {
+        if (itemId.isNullOrBlank()) return null
+        val item = CustomizationEngine.findItem(itemId) ?: return null
+        if (item.slot != slot) return null
+        if (!CustomizationEngine.isUnlocked(item, snapshot)) return null
+        if (item.id == CustomizationCatalog.defaultIdFor(slot)) return null
+        return item.id
     }
 
     private fun validateReminder(reminder: BackupReminder) {

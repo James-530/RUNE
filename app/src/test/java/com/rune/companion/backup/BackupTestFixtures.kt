@@ -1,5 +1,7 @@
 package com.rune.companion.backup
 
+import com.rune.companion.customization.CustomizationCatalog
+
 internal object BackupTestFixtures {
     fun dataA(): BackupData = BackupData(
         quests = BackupQuests(
@@ -54,6 +56,11 @@ internal object BackupTestFixtures {
         quickBall = BackupQuickBall(
             xFraction = 0.25f,
             yFraction = 0.75f,
+        ),
+        customization = BackupCustomization(
+            equippedOutfit = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            equippedHeadAccessory = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            equippedEffect = CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
         ),
     )
 

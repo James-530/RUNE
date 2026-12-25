@@ -1,5 +1,7 @@
 package com.rune.companion.ui.character
 
+import com.rune.companion.customization.CosmeticItem
+import com.rune.companion.customization.CosmeticSlot
 import kotlin.math.min
 
 enum class RuneExpression(val assetName: String) {
@@ -19,6 +21,7 @@ object RuneAssetPaths {
     const val BODY_IDLE = "rune/character/rune_body_idle"
     const val EYES_BLINK = "rune/expressions/rune_eyes_blink"
     const val HOVER_CORE_STRIP = "rune/animations/rune_hover_core_strip"
+    const val IDLE_ANIMATION_DIRECTORY = "rune/animations/rune_idle"
     const val RING_VIOLET = "rune/effects/rune_ring_violet"
     const val RING_CYAN = "rune/effects/rune_ring_cyan"
     const val GLYPH_GLOW = "rune/effects/rune_glyph_glow"
@@ -27,6 +30,15 @@ object RuneAssetPaths {
 
     fun expression(expression: RuneExpression): String =
         "rune/expressions/rune_eyes_${expression.assetName}"
+
+    fun idleFrame(index: Int): String =
+        "$IDLE_ANIMATION_DIRECTORY/idle_${(index + 1).toString().padStart(2, '0')}"
+
+    fun cosmetic(item: CosmeticItem): String = when (item.slot) {
+        CosmeticSlot.OUTFIT -> "rune/outfits/rune_${item.id}"
+        CosmeticSlot.HEAD_ACCESSORY -> "rune/accessories/rune_${item.id}"
+        CosmeticSlot.EFFECT -> "rune/effects/rune_${item.id}"
+    }
 }
 
 /**
@@ -61,6 +73,12 @@ object RuneStageSpec {
     const val BLINK_DURATION_MS = 140L
 
     const val HOVER_FRAME_DURATION_MS = 120L
+
+    const val IDLE_FRAME_COUNT = 6
+
+    // Restored to the original 180 ms/frame (5.6 FPS, 1.08 s per cycle); the
+    // faster 120 ms pacing read as too fast in use.
+    const val IDLE_FRAME_DURATION_MS = 180L
 
     const val GLYPH_PULSE_PERIOD_MS = 2400L
     const val GLYPH_MIN_ALPHA = 0.65f

@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -66,7 +65,7 @@ class QuickBallService : Service() {
     private var wheelOpen = false
     private var wheelCollapsing = false
     private var snapAnimator: ValueAnimator? = null
-    private var characterBitmap: Bitmap? = null
+    private var character: QuickBallCharacter? = null
     private var screenshotPending = false
     private var destroyed = false
 
@@ -216,9 +215,9 @@ class QuickBallService : Service() {
         positionStore = QuickBallPositionStore(this)
         characterLoader = QuickBallCharacterLoader(this)
         screenshotSaver = QuickBallScreenshotSaver(this)
-        characterLoader.load { bitmap ->
-            characterBitmap = bitmap
-            wheelView?.setCharacterBitmap(bitmap)
+        characterLoader.load { loaded ->
+            character = loaded
+            wheelView?.setCharacter(loaded)
         }
         createNotificationChannel()
     }
@@ -413,7 +412,7 @@ class QuickBallService : Service() {
         view.setAvailableActions(
             QuickBallAction.wheelOrder.filter { isActionAvailable(it) }.toSet(),
         )
-        characterBitmap?.let { view.setCharacterBitmap(it) }
+        character?.let { view.setCharacter(it) }
         val params = WindowManager.LayoutParams(
             widthPx,
             heightPx,
