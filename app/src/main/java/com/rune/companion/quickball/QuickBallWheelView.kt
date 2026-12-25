@@ -1,0 +1,778 @@
+package com.rune.companion.quickball
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import androidx.core.content.ContextCompat
+import com.rune.companion.R
+import com.rune.companion.ui.character.RuneIdleMotion
+import com.rune.companion.ui.character.RuneStageSpec
+import kotlin.math.roundToInt
+
+class QuickBallWheelView(
+    context: Context,
+    private val orbSizePx: Float,
+    side: QuickBallDockSide,
+    private val actions: Actions,
+) : View(context) {
+    interface Actions {
+        fun onActionSelected(action: QuickBallAction)
+        fun onActionUnavailable(action: QuickBallAction)
+        fun onCloseRequested()
+        fun onOutsideTouch(downTime: Long)
+        fun onMenuDragStart()
+        fun onMenuDrag(dx: Float, dy: Float)
+        fun onMenuDragEnd(dx: Float, dy: Float)
+        fun onMenuDragCancelled()
+        fun onTransitionProgress(progress: Float)
+        fun onRevealFinished()
+        fun onCollapseFinished()
+    }
+
+    private enum class TransitionMode {
+        NONE,
+        REVEAL,
+        COLLAPSE,
+    }
+
+    private val density = resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val gestureLockDistance = maxOf(touchSlop * 1.5f, 12f * density)
+    private val iconDrawables: List<Drawable> = QuickBallAction.wheelOrder.map { action ->
+        ContextCompat.getDrawable(context, action.iconRes)!!.mutate()
+    }
+
+    private val abyssColor = ContextCompat.getColor(context, R.color.rune_abyss)
+    private val midnightColor = ContextCompat.getColor(context, R.color.rune_midnight)
+    private val violetColor = ContextCompat.getColor(context, R.color.rune_violet)
+    private val legacyCyanColor = ContextCompat.getColor(context, R.color.rune_cyan)
+
+    private val voidNavy = Color.rgb(9, 13, 31)
+    private val mysticIndigo = Color.rgb(23, 27, 56)
+    private val arcaneViolet = Color.rgb(112, 71, 200)
+    private val cyberCyan = Color.rgb(0, 217, 245)
+    private val etherealLilac = Color.rgb(167, 139, 250)
+    private val lunarSilver = Color.rgb(217, 231, 245)
+
+    private val ringWidth = 2f * density
+    private val orbCorePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val orbRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ringWidth
+        color = violetColor
+    }
+    private val orbGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = Color.argb(0x88, Color.red(legacyCyanColor), Color.green(legacyCyanColor), Color.blue(legacyCyanColor))
+    }
+    private val orbDiamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = legacyCyanColor
+    }
+    private val orbInnerDiamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = abyssColor
+    }
+    private val orbDiamondPath = Path()
+    private val orbInnerDiamondPath = Path()
+
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val iconFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val iconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val characterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isFilterBitmap = true
+    }
+    private val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+        color = etherealLilac
+    }
+    private val characterRect = RectF()
+
+    private var characterBitmap: Bitmap? = null
+    private var availableActions: Set<QuickBallAction> = QuickBallAction.wheelOrder.toSet()
+    private var dockSide = side
+
+    private var rotationDegrees = 0f
+    private var snapActive = false
+    private var snapStartRotation = 0f
+    private var snapTargetRaw = 0f
+    private var snapElapsedMs = 0f
+
+    private var gestureMode = QuickBallWheelGestureMode.NONE
+    private var downX = 0f
+    private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var pendingZone = QuickBallWheelTouchZone.MENU_MOVE
+    private var pendingActionIndex: Int? = null
+    private var previousPointerAngle = 0f
+    private var activePointerId: Int? = null
+    private var movedBeyondSlop = false
+
+    private var revealed = false
+    private var interactive = false
+    private var transitionMode = TransitionMode.NONE
+    private var transitionProgress = 1f
+    private var transitionOrbRelX = 0f
+    private var transitionOrbRelY = 0f
+    private var idleStartTimeMs = 0L
+
+    private var frameScheduled = false
+    private var lastFrameTimeMs = 0L
+
+    private val frameRunnable = Runnable { doFrame() }
+
+    init {
+        setBackgroundColor(Color.TRANSPARENT)
+        contentDescription = context.getString(R.string.quick_ball_wheel_accessibility_label)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    fun setCharacterBitmap(bitmap: Bitmap?) {
+        characterBitmap = bitmap
+        invalidate()
+    }
+
+    fun setAvailableActions(actions: Set<QuickBallAction>) {
+        availableActions = actions
+        invalidate()
+    }
+
+    fun setDockSide(side: QuickBallDockSide) {
+        if (dockSide != side) {
+            dockSide = side
+            invalidate()
+        }
+    }
+
+    fun reveal(orbRelativeX: Float, orbRelativeY: Float) {
+        transitionOrbRelX = orbRelativeX
+        transitionOrbRelY = orbRelativeY
+        transitionProgress = 0f
+        transitionMode = TransitionMode.REVEAL
+        rotationDegrees = 0f
+        snapActive = false
+        activePointerId = null
+        movedBeyondSlop = false
+        gestureMode = QuickBallWheelGestureMode.NONE
+        interactive = false
+        revealed = true
+        idleStartTimeMs = SystemClock.uptimeMillis()
+        invalidate()
+        scheduleFrame()
+    }
+
+    fun collapse(orbRelativeX: Float, orbRelativeY: Float) {
+        transitionOrbRelX = orbRelativeX
+        transitionOrbRelY = orbRelativeY
+        transitionMode = TransitionMode.COLLAPSE
+        snapActive = false
+        interactive = false
+        activePointerId = null
+        movedBeyondSlop = false
+        gestureMode = QuickBallWheelGestureMode.NONE
+        invalidate()
+        scheduleFrame()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (revealed) scheduleFrame()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(frameRunnable)
+        frameScheduled = false
+        lastFrameTimeMs = 0L
+        interactive = false
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            lastFrameTimeMs = 0L
+            if (revealed) scheduleFrame()
+        } else {
+            removeCallbacks(frameRunnable)
+            frameScheduled = false
+            lastFrameTimeMs = 0L
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            actions.onOutsideTouch(event.downTime)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!revealed || transitionMode != TransitionMode.NONE || !interactive) {
+            return true
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> handleDown(event)
+            MotionEvent.ACTION_MOVE -> handleMove(event)
+            MotionEvent.ACTION_UP -> handleUp(event)
+            MotionEvent.ACTION_CANCEL -> handleCancel()
+            MotionEvent.ACTION_POINTER_UP -> handlePointerUp(event)
+            MotionEvent.ACTION_POINTER_DOWN -> Unit
+        }
+        return true
+    }
+
+    private fun handleDown(event: MotionEvent) {
+        if (snapActive) {
+            rotationDegrees = QuickBallWheelGeometry.normalizeAngle(snapTargetRaw)
+            snapActive = false
+            invalidate()
+        }
+        val pointerIndex = event.actionIndex
+        val pointerId = event.getPointerId(pointerIndex)
+        val rawDownX = rawX(event, pointerIndex)
+        val rawDownY = rawY(event, pointerIndex)
+        downX = event.getX(pointerIndex)
+        downY = event.getY(pointerIndex)
+        downRawX = rawDownX
+        downRawY = rawDownY
+        activePointerId = pointerId
+        movedBeyondSlop = false
+        val unit = unitSize()
+        val centerX = semicircleCenterX(unit)
+        val centerY = height / 2f
+        previousPointerAngle = QuickBallWheelGeometry.pointerAngle(
+            centerX,
+            centerY,
+            downX,
+            downY,
+        )
+        val hit = QuickBallWheelGeometry.hitTest(
+            x = downX,
+            y = downY,
+            centerX = centerX,
+            centerY = centerY,
+            side = dockSide,
+            rotationDegrees = rotationDegrees,
+            centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
+            wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
+            iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+        )
+        pendingZone = hit.zone
+        pendingActionIndex = hit.actionIndex
+        gestureMode = QuickBallWheelGestureMode.PENDING
+    }
+
+    private fun handleMove(event: MotionEvent) {
+        val pointerId = activePointerId ?: return
+        val pointerIndex = event.findPointerIndex(pointerId)
+        if (pointerIndex < 0) {
+            handleCancelledGesture()
+            return
+        }
+        val rawX = rawX(event, pointerIndex)
+        val rawY = rawY(event, pointerIndex)
+        val rawDx = rawX - downRawX
+        val rawDy = rawY - downRawY
+        if (QuickBallWheelGestureRules.exceedsSlop(rawDx, rawDy, touchSlop.toFloat())) {
+            movedBeyondSlop = true
+        }
+
+        if (gestureMode == QuickBallWheelGestureMode.PENDING) {
+            val detected = QuickBallWheelGestureRules.dragModeFor(
+                zone = pendingZone,
+                dx = rawDx,
+                dy = rawDy,
+                touchSlop = gestureLockDistance,
+                side = dockSide,
+            ) ?: return
+            gestureMode = detected
+            when (detected) {
+                QuickBallWheelGestureMode.MENU_DRAG -> actions.onMenuDragStart()
+                QuickBallWheelGestureMode.ROTATE -> {
+                    val unit = unitSize()
+                    previousPointerAngle = QuickBallWheelGeometry.pointerAngle(
+                        semicircleCenterX(unit),
+                        height / 2f,
+                        event.getX(pointerIndex),
+                        event.getY(pointerIndex),
+                    )
+                }
+                else -> Unit
+            }
+        }
+
+        when (gestureMode) {
+            QuickBallWheelGestureMode.MENU_DRAG -> actions.onMenuDrag(rawDx, rawDy)
+
+            QuickBallWheelGestureMode.ROTATE -> {
+                val unit = unitSize()
+                val currentAngle = QuickBallWheelGeometry.pointerAngle(
+                    semicircleCenterX(unit),
+                    height / 2f,
+                    event.getX(pointerIndex),
+                    event.getY(pointerIndex),
+                )
+                rotationDegrees = QuickBallWheelGeometry.rotateByDrag(
+                    currentRotationDegrees = rotationDegrees,
+                    previousPointerAngleDegrees = previousPointerAngle,
+                    currentPointerAngleDegrees = currentAngle,
+                )
+                previousPointerAngle = currentAngle
+                invalidate()
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun handleUp(event: MotionEvent) {
+        val pointerId = activePointerId ?: return
+        val pointerIndex = event.actionIndex
+        if (event.getPointerId(pointerIndex) != pointerId) {
+            handleCancelledGesture()
+            return
+        }
+        val rawX = rawX(event, pointerIndex)
+        val rawY = rawY(event, pointerIndex)
+        val rawDx = rawX - downRawX
+        val rawDy = rawY - downRawY
+        if (QuickBallWheelGestureRules.exceedsSlop(rawDx, rawDy, touchSlop.toFloat())) {
+            movedBeyondSlop = true
+        }
+        val currentMode = gestureMode
+        val zone = pendingZone
+        val actionIndex = pendingActionIndex
+        val moved = movedBeyondSlop
+        activePointerId = null
+        movedBeyondSlop = false
+        gestureMode = QuickBallWheelGestureMode.NONE
+        pendingActionIndex = null
+
+        when {
+            currentMode == QuickBallWheelGestureMode.MENU_DRAG -> {
+                actions.onMenuDragEnd(rawDx, rawDy)
+            }
+
+            currentMode == QuickBallWheelGestureMode.ROTATE -> startSnapRotation()
+
+            else -> {
+                val tapResult = QuickBallWheelGestureRules.tapResult(
+                    zone = zone,
+                    actionIndex = actionIndex,
+                    movedBeyondSlop = moved,
+                )
+                when (tapResult) {
+                    QuickBallWheelTapResult.EXECUTE_ACTION -> {
+                        val action = actionIndex
+                            ?.let { QuickBallAction.wheelOrder.getOrNull(it) }
+                        if (action != null) {
+                            if (action in availableActions) {
+                                actions.onActionSelected(action)
+                            } else {
+                                actions.onActionUnavailable(action)
+                            }
+                        }
+                    }
+
+                    QuickBallWheelTapResult.CLOSE_MENU -> actions.onCloseRequested()
+                    QuickBallWheelTapResult.NONE -> Unit
+                }
+            }
+        }
+    }
+
+    private fun handlePointerUp(event: MotionEvent) {
+        val pointerIndex = event.actionIndex
+        val pointerId = event.getPointerId(pointerIndex)
+        if (pointerId == activePointerId) {
+            handleCancelledGesture()
+        }
+    }
+
+    private fun handleCancel() {
+        handleCancelledGesture()
+    }
+
+    private fun handleCancelledGesture() {
+        activePointerId = null
+        movedBeyondSlop = false
+        when (gestureMode) {
+            QuickBallWheelGestureMode.MENU_DRAG -> actions.onMenuDragCancelled()
+            QuickBallWheelGestureMode.ROTATE -> startSnapRotation()
+            else -> Unit
+        }
+        gestureMode = QuickBallWheelGestureMode.NONE
+        pendingActionIndex = null
+    }
+
+    private fun rawX(event: MotionEvent, pointerIndex: Int): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            event.getRawX(pointerIndex)
+        } else {
+            event.rawX + (event.getX(pointerIndex) - event.getX(0))
+        }
+
+    private fun rawY(event: MotionEvent, pointerIndex: Int): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            event.getRawY(pointerIndex)
+        } else {
+            event.rawY + (event.getY(pointerIndex) - event.getY(0))
+        }
+
+    private fun startSnapRotation() {
+        val targetRaw = (rotationDegrees / QuickBallWheelGeometry.SLOT_STEP_DEG).roundToInt() *
+            QuickBallWheelGeometry.SLOT_STEP_DEG
+        snapStartRotation = rotationDegrees
+        snapTargetRaw = targetRaw
+        snapElapsedMs = 0f
+        snapActive = true
+        scheduleFrame()
+    }
+
+    private fun scheduleFrame() {
+        if (frameScheduled || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        frameScheduled = true
+        postOnAnimation(frameRunnable)
+    }
+
+    private fun doFrame() {
+        frameScheduled = false
+        if (!isAttachedToWindow || windowVisibility != VISIBLE) {
+            lastFrameTimeMs = 0L
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val deltaMs = if (lastFrameTimeMs == 0L) {
+            0f
+        } else {
+            (now - lastFrameTimeMs).coerceAtMost(40L).toFloat()
+        }
+        lastFrameTimeMs = now
+        var needsAnotherFrame = false
+
+        if (transitionMode != TransitionMode.NONE) {
+            val duration = when (transitionMode) {
+                TransitionMode.REVEAL -> EXPAND_DURATION_MS
+                TransitionMode.COLLAPSE -> COLLAPSE_DURATION_MS
+                TransitionMode.NONE -> 1f
+            }
+            val step = deltaMs / duration
+            transitionProgress = when (transitionMode) {
+                TransitionMode.REVEAL -> (transitionProgress + step).coerceAtMost(1f)
+                TransitionMode.COLLAPSE -> (transitionProgress - step).coerceAtLeast(0f)
+                TransitionMode.NONE -> transitionProgress
+            }
+            actions.onTransitionProgress(transitionProgress)
+            invalidate()
+            when {
+                transitionMode == TransitionMode.REVEAL && transitionProgress >= 1f -> {
+                    transitionMode = TransitionMode.NONE
+                    interactive = true
+                    idleStartTimeMs = now
+                    actions.onRevealFinished()
+                    needsAnotherFrame = true
+                }
+
+                transitionMode == TransitionMode.COLLAPSE && transitionProgress <= 0f -> {
+                    transitionMode = TransitionMode.NONE
+                    revealed = false
+                    interactive = false
+                    invalidate()
+                    actions.onCollapseFinished()
+                    lastFrameTimeMs = 0L
+                    return
+                }
+
+                else -> needsAnotherFrame = true
+            }
+        }
+
+        if (snapActive && transitionMode == TransitionMode.NONE) {
+            snapElapsedMs += deltaMs
+            val progress = (snapElapsedMs / SNAP_DURATION_MS).coerceIn(0f, 1f)
+            val eased = 1f - (1f - progress) * (1f - progress) * (1f - progress)
+            rotationDegrees = QuickBallWheelGeometry.normalizeAngle(
+                snapStartRotation + (snapTargetRaw - snapStartRotation) * eased,
+            )
+            invalidate()
+            if (progress >= 1f) {
+                rotationDegrees = QuickBallWheelGeometry.normalizeAngle(snapTargetRaw)
+                snapActive = false
+            } else {
+                needsAnotherFrame = true
+            }
+        }
+
+        if (revealed && transitionMode == TransitionMode.NONE && interactive) {
+            needsAnotherFrame = true
+            invalidate()
+        }
+
+        if (needsAnotherFrame) {
+            scheduleFrame()
+        } else {
+            lastFrameTimeMs = 0L
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+        val unit = unitSize()
+        val centerX = semicircleCenterX(unit)
+        val centerY = height / 2f
+        val progress = transitionProgress.coerceIn(0f, 1f)
+
+        val iconsAlpha = smoothStep(((progress - 0.30f) / 0.70f).coerceIn(0f, 1f))
+        val characterAlpha = smoothStep(((progress - 0.15f) / 0.50f).coerceIn(0f, 1f))
+        val orbAlpha = 1f - smoothStep((progress / 0.50f).coerceIn(0f, 1f))
+
+        if (iconsAlpha > 0f) {
+            drawSemicircleArc(canvas, centerX, centerY, unit, iconsAlpha)
+        }
+
+        if (characterAlpha > 0f) {
+            val characterScale = 0.60f + 0.40f * smoothStep(progress)
+            drawCharacter(canvas, centerX, centerY, unit, characterAlpha, characterScale)
+        }
+
+        if (iconsAlpha > 0f) {
+            drawWheelActions(canvas, centerX, centerY, unit, iconsAlpha)
+        }
+
+        if (orbAlpha > 0f) {
+            val eased = smoothStep(progress)
+            val orbCenterX = (transitionOrbRelX + orbSizePx / 2f) +
+                (centerX - (transitionOrbRelX + orbSizePx / 2f)) * eased
+            val orbCenterY = (transitionOrbRelY + orbSizePx / 2f) +
+                (centerY - (transitionOrbRelY + orbSizePx / 2f)) * eased
+            drawOrb(canvas, orbCenterX, orbCenterY, orbAlpha)
+        }
+    }
+
+    private fun drawSemicircleArc(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        unit: Float,
+        alpha: Float,
+    ) {
+        val sweep = if (dockSide == QuickBallDockSide.RIGHT) -180f else 180f
+        guidePaint.strokeWidth = 1.25f * unit
+        guidePaint.color = withAlpha(etherealLilac, (0.36f * alpha * 255f).toInt())
+        val guideRadius = QuickBallWheelGeometry.WHEEL_GUIDE_RADIUS_DP * unit
+        canvas.drawArc(
+            RectF(
+                centerX - guideRadius,
+                centerY - guideRadius,
+                centerX + guideRadius,
+                centerY + guideRadius,
+            ),
+            270f,
+            sweep,
+            false,
+            guidePaint,
+        )
+    }
+
+    private fun drawWheelActions(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        unit: Float,
+        baseAlpha: Float,
+    ) {
+        val radius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit
+        val iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit
+        val drawableSize = 20f * unit
+        val halfIcon = drawableSize / 2f
+        val focusedIndex = QuickBallWheelGeometry.focusedActionIndex(dockSide, rotationDegrees)
+
+        for (visible in QuickBallWheelGeometry.visibleActions(dockSide, rotationDegrees)) {
+            val position = QuickBallWheelGeometry.iconPosition(
+                actionIndex = visible.index,
+                rotationDegrees = rotationDegrees,
+                side = dockSide,
+                centerX = centerX,
+                centerY = centerY,
+                radius = radius,
+            )
+            val available = visible.action in availableActions
+            val focused = visible.index == focusedIndex
+            val alpha = (visible.alpha * baseAlpha).coerceIn(0f, 1f)
+            val buttonAlpha = if (available) alpha else alpha * 0.55f
+
+            iconFillPaint.color = withAlpha(
+                if (focused) mysticIndigo else voidNavy,
+                (0.92f * buttonAlpha * 255f).toInt(),
+            )
+            canvas.drawCircle(position.x, position.y, iconRadius, iconFillPaint)
+
+            if (focused && available) {
+                iconStrokePaint.strokeWidth = 4f * unit
+                iconStrokePaint.color = withAlpha(cyberCyan, (0.22f * alpha * 255f).toInt())
+                canvas.drawCircle(position.x, position.y, iconRadius + 2f * unit, iconStrokePaint)
+            }
+
+            iconStrokePaint.strokeWidth = 1.4f * unit
+            iconStrokePaint.color = withAlpha(
+                when {
+                    focused && available -> cyberCyan
+                    available -> arcaneViolet
+                    else -> lunarSilver
+                },
+                ((if (available) 0.82f else 0.32f) * buttonAlpha * 255f).toInt(),
+            )
+            canvas.drawCircle(position.x, position.y, iconRadius, iconStrokePaint)
+
+            val drawable = iconDrawables[visible.index]
+            drawable.setBounds(
+                (position.x - halfIcon).roundToInt(),
+                (position.y - halfIcon).roundToInt(),
+                (position.x + halfIcon).roundToInt(),
+                (position.y + halfIcon).roundToInt(),
+            )
+            drawable.setTint(
+                when {
+                    focused && available -> cyberCyan
+                    available -> lunarSilver
+                    else -> lunarSilver
+                },
+            )
+            drawable.alpha = ((if (available) 0.95f else 0.34f) * buttonAlpha * 255f).toInt()
+                .coerceIn(0, 255)
+            drawable.draw(canvas)
+        }
+    }
+
+    private fun drawCharacter(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        unit: Float,
+        alpha: Float,
+        scale: Float,
+    ) {
+        val characterHeight = QuickBallWheelGeometry.CHARACTER_HEIGHT_DP * unit
+        val bitmap = characterBitmap
+        val aspect = if (bitmap != null && bitmap.height > 0) {
+            bitmap.width.toFloat() / bitmap.height.toFloat()
+        } else {
+            2f / 3f
+        }
+        val characterWidth = characterHeight * aspect
+        val idleElapsed = SystemClock.uptimeMillis() - idleStartTimeMs
+        val bob = if (transitionMode == TransitionMode.NONE && interactive) {
+            RuneIdleMotion.bobOffset(
+                timeMs = idleElapsed,
+                amplitude = RuneStageSpec.BOB_AMPLITUDE * characterHeight / RuneStageSpec.BODY_HEIGHT,
+                periodMs = RuneStageSpec.BOB_PERIOD_MS,
+            )
+        } else {
+            0f
+        }
+
+        canvas.save()
+        canvas.translate(centerX, centerY + bob)
+        canvas.scale(scale, scale)
+        if (bitmap != null) {
+            characterPaint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+            characterRect.set(
+                -characterWidth / 2f,
+                -characterHeight / 2f,
+                characterWidth / 2f,
+                characterHeight / 2f,
+            )
+            canvas.drawBitmap(bitmap, null, characterRect, characterPaint)
+        } else {
+            placeholderPaint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+            placeholderPaint.strokeWidth = 2f * unit
+            canvas.drawCircle(0f, 0f, 20f * unit, placeholderPaint)
+            canvas.drawLine(0f, -12f * unit, 0f, 12f * unit, placeholderPaint)
+            canvas.drawLine(-12f * unit, 0f, 12f * unit, 0f, placeholderPaint)
+        }
+        canvas.restore()
+    }
+
+    private fun drawOrb(canvas: Canvas, centerX: Float, centerY: Float, alpha: Float) {
+        val radius = orbSizePx / 2f
+        if (radius <= 0f) return
+        val coreRadius = radius - ringWidth / 2f
+        orbCorePaint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+        orbCorePaint.shader = RadialGradient(
+            0f,
+            0f,
+            coreRadius.coerceAtLeast(1f),
+            intArrayOf(midnightColor, abyssColor),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        orbRingPaint.alpha = orbCorePaint.alpha
+        orbGlowPaint.alpha = orbCorePaint.alpha
+        orbDiamondPaint.alpha = orbCorePaint.alpha
+        orbInnerDiamondPaint.alpha = orbCorePaint.alpha
+
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.drawCircle(0f, 0f, coreRadius, orbCorePaint)
+        canvas.drawCircle(0f, 0f, coreRadius, orbRingPaint)
+        canvas.drawCircle(0f, 0f, radius * 0.68f, orbGlowPaint)
+
+        val diamondRadius = radius * 0.36f
+        buildDiamond(orbDiamondPath, diamondRadius)
+        canvas.drawPath(orbDiamondPath, orbDiamondPaint)
+        buildDiamond(orbInnerDiamondPath, diamondRadius * 0.42f)
+        canvas.drawPath(orbInnerDiamondPath, orbInnerDiamondPaint)
+        canvas.restore()
+    }
+
+    private fun buildDiamond(path: Path, radius: Float) {
+        path.reset()
+        path.moveTo(0f, -radius)
+        path.lineTo(radius, 0f)
+        path.lineTo(0f, radius)
+        path.lineTo(-radius, 0f)
+        path.close()
+    }
+
+    private fun semicircleCenterX(unit: Float): Float =
+        QuickBallWheelGeometry.centerXForWindow(width.toFloat(), dockSide, unit)
+
+    private fun unitSize(): Float = minOf(
+        width / QuickBallWheelGeometry.BASE_WIDTH_DP,
+        height / QuickBallWheelGeometry.BASE_HEIGHT_DP,
+    )
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
+    private fun smoothStep(value: Float): Float = value * value * (3f - 2f * value)
+
+    private companion object {
+        const val EXPAND_DURATION_MS = 210f
+        const val COLLAPSE_DURATION_MS = 170f
+        const val SNAP_DURATION_MS = 160f
+    }
+}

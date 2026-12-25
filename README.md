@@ -12,7 +12,7 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 - **Quests** — Functional daily quest board with progress, rewards, and explicit **Claim Reward** buttons.
 - **Collection** — Read-only **Companion Echo Archive** showing claimed quest rewards grouped by date, with total Echo and active-day counts.
 - **Progression** — Shows current level, total XP, progress toward the next level, pending level-up banners, and a **View Achievements** button that opens the Achievements screen.
-- **Settings** — Controls the opt-in **Daily Reminder**, Quick Ball (including overlay/notification permissions), and **Local Backup** export/import.
+- **Settings** — Controls the opt-in **Daily Reminder**, Quick Ball (including overlay/notification permissions and optional Quick Ball Accessibility status), and **Local Backup** export/import.
 
 ### Daily Companion Reminder
 
@@ -37,12 +37,18 @@ Visual direction, reference images, and artwork status are documented in [`docs/
 
 ### Floating Quick Ball
 
-- Small draggable orb displayed over other apps using an Android overlay window.
-- Tap the orb to open a menu with **Open RUNE** and **Hide Quick Ball**.
-- Tapping outside closes the menu while the underlying app still receives the tap.
-- Requires the "Display over other apps" permission and runs through a `specialUse` foreground service with a notification. On Android 13+, notification permission is needed to show the notification.
-- Dragging position is saved locally and restored across restarts and screen rotations.
-- Does not use Accessibility services and does not start automatically after reboot.
+- A 56dp Mystic Cyber orb is displayed over other apps using an Android overlay window. Drag it to move, or tap it to expand.
+- The collapsed orb snaps to the nearest left or right safe-area edge after a drag, stays vertically draggable along that edge, and saves its final edge and vertical position in the existing `quick_ball_position` format. Legacy between-edge positions load on the nearest edge without rewriting storage until the next drag or minimize. Double-tapping the closed orb collapses the orb window into a slim edge tab at the same vertical position (24dp touch window with a 14dp visual handle); single tap opens the wheel after the double-tap timeout, and tapping the tab or swiping it away from the edge restores the full orb.
+- Tapping the orb transforms it smoothly into the animated RUNE character (96dp) near the center of a transparent dock-edge-mirrored semicircle menu (180dp × 276dp base). A right-docked menu opens left like `(`; a left-docked menu opens right like `)`. Only the RUNE character, semicircular arc, icons, and glow effects are drawn; the menu has no filled panel or rectangular window background. It uses the production body asset when present and the temporary `RUNE.png` preview otherwise, with the existing idle bob math. No Compose renderer is used in the overlay, and animation work stops while collapsed, hidden, or destroyed.
+- All ten icon-only actions sit on a rotating wheel with 36° spacing: **Home**, **Back**, **Recent Apps**, **Power Menu**, **Lock Screen**, **Volume Up**, **Volume Down**, **Screenshot**, **Open RUNE**, and **Hide Quick Ball**. Five icons are visible at a time across the 90° semicircular arc, fading near the edges; the 108dp arc radius and 20dp icon radius leave clear gaps between tap targets. Dragging an icon or the arc moves the icons smoothly along the arc; releasing eases them to the nearest 36° slot without running an action. Tap an icon to run it. Volume Up/Down adjust media volume and keep the menu open for repeated use; all other actions close the menu as before.
+- Drag the center RUNE character or empty open area to move the expanded menu inside the safe area; the menu stays where released when dragged. Dragging an action icon or the arc rotates the wheel, and action tiles never execute unless they receive a clean tap. Close the expanded menu with an action, outside touch, or a background tap; minimize belongs only to the closed orb. Double-tap minimize is decided by `QuickBallOrbTapRules` using the first tap's up time and position, the second tap's down time and position, `ViewConfiguration.getDoubleTapTimeout()`, and twice the scaled touch slop. The first clean tap schedules a delayed single tap; a valid second tap cancels it and collapses the orb into the edge tab, while movement beyond touch slop starts a drag and protects taps. `ACTION_CANCEL` or pointer loss resets the gesture safely. On the minimized tab, a tap or a swipe away from the edge (detected by `QuickBallEdgeSwipeRecognizer` using raw screen coordinates, active pointer ID, complete touch sequence, scaled touch slop, and `ACTION_UP` confirmation) restores the full orb.
+- Tapping the character, the arc, or outside closes the wheel and returns the orb to its previous dock. On normal close, tapping outside lets the underlying app still receive the tap.
+- Safe-area placement respects system bars, display cutouts, gesture areas, and an 8dp margin; expanded sizing scales down when needed and the window is recalculated on rotation.
+- Permissions: **Display over other apps** (`SYSTEM_ALERT_WINDOW`), foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`), notifications on Android 13+ (`POST_NOTIFICATIONS`), and normal **Modify audio settings** (`MODIFY_AUDIO_SETTINGS`) for the volume actions. No storage permission is needed for screenshots because RUNE uses MediaStore on Android 11+.
+- Optional **Accessibility** access (`QuickBallAccessibilityService`) is used only for Home, Back, Recent Apps, Power Menu, Lock Screen, and Screenshot. Its configuration requests no window-content retrieval, gesture capture, key filtering, event subscription, touch exploration, or data collection; `onAccessibilityEvent` and `onInterrupt` are no-ops. The service is never enabled automatically and must be turned on by the user in system Accessibility settings. Settings shows its status and opens system Accessibility settings. Android 13/14 may require allowing restricted settings from the app info menu before a sideloaded copy can be enabled; RUNE does not bypass this.
+- Home, Back, Recent Apps, Power Menu, Lock Screen, and Screenshot remain visible in the wheel but appear dimmed and show an explanation when Accessibility is off. Lock Screen requires Android 9+ (API 28), and Screenshot requires Android 11+ (API 30) with `canTakeScreenshot`. The Power Menu action only opens the system power dialog; RUNE never directly powers off or reboots the device.
+- Volume Up/Down and Open RUNE/Hide Quick Ball work without Accessibility. Screenshot temporarily hides the orb so it is not captured, saves PNGs to `Pictures/RUNE` through MediaStore, and reports secure-window, rate-limit, or storage failures.
+- Quick Ball runs through a `specialUse` foreground service with a notification. Position is restored across restarts and screen rotations. It does not start automatically after reboot.
 
 ### Daily Quests
 
@@ -171,6 +177,15 @@ Run all three checks together:
 
 On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 
+### Current verification (2026-12-25)
+
+- `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --console=plain` → **BUILD SUCCESSFUL**.
+- JVM unit tests: **229 passed, 0 failed, 0 skipped** across 20 suites, including all existing backup, restore, reminder, Bond, collection, quest, progression, achievement, and character tests plus Quick Ball action, docking, closed-orb double-tap timing/slop rules, closed-orb edge-tab placement, semicircle geometry, left/right mirroring, rotation, dedicated edge-swipe recognition for tab restore (raw coordinates, active pointer ID, complete sequence, touch-slop threshold, pointer cancellation, tap protection, quick swipes, and gesture arbitration), volume menu persistence, and availability tests.
+- Debug APK rebuilt at `app\build\outputs\apk\debug\app-debug.apk` (17,560,948 bytes).
+- Instrumentation-test APK compiled only at `app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk` (1,123,190 bytes); instrumentation tests were **not executed**.
+- Both reference image SHA-256 hashes were rechecked and are unchanged.
+- Physical Xiaomi 11T (Android 14) inspection confirmed the overlay service and expanded wheel window geometry, but full gesture execution was not completed: MIUI rejected shell/UiAutomation input injection and the probe could not dispatch through the optional Accessibility service. No on-device swipe verification is claimed.
+
 ## Project layout
 
 - `app/src/main/java/com/rune/companion/`
@@ -181,12 +196,12 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
   - `bond/` — Bond catalog, pure progression engine, persistence store, and controller
   - `reminder/` — daily reminder schedule engine, settings store, scheduler, notification, receivers, and controller
   - `backup/` — pure JSON parser/writer, backup codec/validator, restore coordinator/journal, and SAF backup controller
-  - `quickball/` — floating orb service, views, geometry, and position store
+  - `quickball/` — floating orb service, expanded semicircle menu view, docking/wheel geometry, action rules, optional accessibility service, system actions, screenshot saver, character loader, and position store
   - `RuneApplication.kt` — startup restore-journal recovery before app components use persisted state
   - `ui/` — app shell, navigation, theme, shared components, screens, and character stage
 - `app/src/main/res/` — strings, colors, themes, and notification/launcher resources
 - `app/src/main/assets/rune/` — artwork folders, currently without production artwork; `preview/` holds the temporary `RUNE.png` fallback
-- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, reminder scheduling, backup JSON/codec/validation and restore recovery, Quick Ball geometry, and character motion, interaction, and stage geometry logic
+- `app/src/test/` — JVM unit tests for quest, progression, achievement, collection archive, Bond progression, reminder scheduling, backup JSON/codec/validation and restore recovery, Quick Ball orb/docking/semicircle geometry, left/right mirroring, action availability and volume persistence, gesture detection, and character motion, interaction, and stage geometry logic
 - `app/src/androidTest/` — Android instrumentation test scaffold
 - `docs/design/` — reference images, design notes, and character asset specification
 - `gradle/` — Gradle wrapper configuration and version catalog
@@ -201,3 +216,7 @@ On macOS or Linux, use `./gradlew` instead of `.\gradlew.bat`.
 - Backup format is version 1 only; unsupported or future versions are rejected rather than migrated. Backups exclude Android permissions, notification channels/preferences, scheduled alarms, active notifications, running Quick Ball/service state, UI state, and app code/assets. A backup larger than 2 MiB cannot be imported or exported.
 - If a recovery journal is corrupted or cannot be read, the app keeps it and blocks normal use instead of risking partial data; there is no automatic repair or reset path.
 - On Xiaomi/HyperOS, Quick Ball may require user-configured background or autostart permissions to remain running; RUNE does not bypass system security restrictions.
+- Quick Ball’s expanded character uses the temporary flattened `RUNE.png` preview until production body artwork exists. The preview has an opaque backdrop and is not production transparent artwork.
+- Quick Ball global actions require the user to enable RUNE’s optional Accessibility service; they are unavailable while it is off. On Android 13/14 sideloaded installs, system Restricted Settings may block enabling the service until allowed from app info. Screenshot also requires Android 11+ and can fail on secure windows or when the system rate limit is hit.
+- Quick Ball edge docking, semicircle rendering, and expanded-overlay window state were inspected on a physical Xiaomi 11T (Android 14), but the closed-orb double-tap minimize could not be executed on-device because MIUI rejected shell/UiAutomation input injection and the optional Accessibility service was unavailable to the probe. Gesture behavior is covered by pure JVM tests and compiled instrumentation-test coverage; it is not claimed as physically verified.
+- README/docs test status applies to JVM unit tests; instrumentation tests are compiled only unless explicitly run on a device/emulator.

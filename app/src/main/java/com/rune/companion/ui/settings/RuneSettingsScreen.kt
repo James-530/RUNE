@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +60,9 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
     var canPostNotifications by remember {
         mutableStateOf(QuickBallController.canPostNotifications(context))
     }
+    var hasAccessibilityAccess by remember {
+        mutableStateOf(QuickBallController.isAccessibilityEnabled(context))
+    }
     var startFailed by remember { mutableStateOf(false) }
     val isRunning by QuickBallController.isRunning.collectAsState()
 
@@ -68,6 +72,7 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                 val overlayAllowed = QuickBallController.canDrawOverlays(context)
                 hasOverlayPermission = overlayAllowed
                 canPostNotifications = QuickBallController.canPostNotifications(context)
+                hasAccessibilityAccess = QuickBallController.isAccessibilityEnabled(context)
                 if (!overlayAllowed && QuickBallController.isRunning.value) {
                     QuickBallController.hide(context)
                 }
@@ -213,6 +218,44 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                                 else -> R.string.quick_ball_show
                             },
                         ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(
+                        if (hasAccessibilityAccess) {
+                            R.string.quick_ball_accessibility_status_on
+                        } else {
+                            R.string.quick_ball_accessibility_status_off
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = RuneSilver,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.quick_ball_accessibility_explanation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = RuneSilver.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = {
+                        startFailed = false
+                        try {
+                            context.startActivity(QuickBallController.accessibilitySettingsIntent())
+                        } catch (_: RuntimeException) {
+                            startFailed = true
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_ball_accessibility_settings),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

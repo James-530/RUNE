@@ -24,6 +24,12 @@ object QuickBallController {
         Uri.parse("package:${context.packageName}"),
     )
 
+    fun isAccessibilityEnabled(context: Context): Boolean =
+        QuickBallAccessibilityService.isEnabled(context)
+
+    fun accessibilitySettingsIntent(): Intent =
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
     fun canPostNotifications(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(

@@ -1,5 +1,6 @@
 package com.rune.companion.quickball
 
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,79 +10,203 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.rune.companion.MainActivity
 import com.rune.companion.R
 import com.rune.companion.RuneApplication
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class QuickBallService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var positionStore: QuickBallPositionStore
+    private lateinit var characterLoader: QuickBallCharacterLoader
+    private lateinit var screenshotSaver: QuickBallScreenshotSaver
+    private val handler = Handler(Looper.getMainLooper())
+
     private var overlayView: QuickBallOverlayView? = null
-    private var menuView: QuickBallMenuView? = null
-    private var windowParams: WindowManager.LayoutParams? = null
+    private var orbParams: WindowManager.LayoutParams? = null
+    private var orbAttached = false
+    private var wheelView: QuickBallWheelView? = null
+    private var wheelParams: WindowManager.LayoutParams? = null
+    private var wheelHomePlacement: QuickBallExpandedPlacement? = null
+    private var wheelWindowX = 0f
+    private var wheelWindowY = 0f
+    private var wheelWindowSize = QuickBallSize(0f, 0f)
+    private var wheelMoveStartX = 0f
+    private var wheelMoveStartY = 0f
+    private var wheelMoveEndX = 0f
+    private var wheelMoveEndY = 0f
+    private var moveWheelDuringTransition = false
+    private var pendingAction: QuickBallAction? = null
+
     private var safeArea = QuickBallRect(0f, 0f, 0f, 0f)
     private var orbPosition = QuickBallPoint(0f, 0f)
     private var positionFraction = QuickBallFraction(1f, 0.33f)
-    private var dragStartPosition = QuickBallPoint(0f, 0f)
+    private var dockSide = QuickBallDockSide.RIGHT
+    private var orbDragStartPosition = QuickBallPoint(0f, 0f)
     private var orbTouchDownTime = 0L
     private var lastOutsideTouchDownTime = Long.MIN_VALUE
-    private var menuOpen = false
-    private var overlayAdded = false
+    private var orbMinimized = false
+    private var wheelOpen = false
+    private var wheelCollapsing = false
+    private var snapAnimator: ValueAnimator? = null
+    private var characterBitmap: Bitmap? = null
+    private var screenshotPending = false
+    private var destroyed = false
 
-    private val menuActions = object : QuickBallMenuView.Actions {
-        override fun onOpenRune() {
-            openRune()
+    private val wheelActions = object : QuickBallWheelView.Actions {
+        override fun onActionSelected(action: QuickBallAction) {
+            if (!wheelOpen || wheelCollapsing || wheelView == null) return
+            if (!isActionAvailable(action)) {
+                showActionUnavailable(action)
+                return
+            }
+            if (QuickBallActionRules.keepsMenuOpen(action)) {
+                executeAction(action)
+                return
+            }
+            beginNormalCollapse(action)
         }
 
-        override fun onHideQuickBall() {
-            hideQuickBall()
+        override fun onActionUnavailable(action: QuickBallAction) {
+            if (!wheelOpen || wheelCollapsing) return
+            if (isActionAvailable(action)) {
+                if (QuickBallActionRules.keepsMenuOpen(action)) {
+                    executeAction(action)
+                } else {
+                    beginNormalCollapse(action)
+                }
+            } else {
+                showActionUnavailable(action)
+            }
+        }
+
+        override fun onCloseRequested() {
+            if (!wheelOpen || wheelCollapsing) return
+            beginNormalCollapse(null)
         }
 
         override fun onOutsideTouch(downTime: Long) {
             lastOutsideTouchDownTime = downTime
-            closeMenu()
+            if (wheelOpen && !wheelCollapsing) beginNormalCollapse(null)
+        }
+
+        override fun onMenuDragStart() {
+            if (!wheelOpen || wheelCollapsing) return
+            wheelMoveStartX = wheelWindowX
+            wheelMoveStartY = wheelWindowY
+            moveWheelDuringTransition = false
+        }
+
+        override fun onMenuDrag(dx: Float, dy: Float) {
+            if (!wheelOpen || wheelCollapsing) return
+            val target = QuickBallDockingGeometry.clampExpandedWindow(
+                position = QuickBallPoint(wheelMoveStartX + dx, wheelMoveStartY + dy),
+                windowSize = wheelWindowSize,
+                safeArea = safeArea,
+            )
+            updateWheelWindow(target.x, target.y)
+        }
+
+        override fun onMenuDragEnd(dx: Float, dy: Float) {
+            // The menu stays where the drag left it, clamped inside the safe area.
+        }
+
+        override fun onMenuDragCancelled() {
+            // The menu stays where the cancelled drag left it, clamped inside the safe area.
+        }
+
+        override fun onTransitionProgress(progress: Float) {
+            if (!moveWheelDuringTransition || wheelView == null) return
+            val fraction = (1f - progress).coerceIn(0f, 1f)
+            updateWheelWindow(
+                wheelMoveStartX + (wheelMoveEndX - wheelMoveStartX) * fraction,
+                wheelMoveStartY + (wheelMoveEndY - wheelMoveStartY) * fraction,
+            )
+        }
+
+        override fun onRevealFinished() = Unit
+
+        override fun onCollapseFinished() {
+            if (destroyed) return
+            val action = pendingAction
+            pendingAction = null
+            val targetOrb = orbPosition
+            removeWheelImmediate()
+            orbPosition = targetOrb
+            if (overlayView != null) {
+                if (!attachOrbWindow()) {
+                    Log.w(TAG, "Unable to restore Quick Ball overlay")
+                    stopQuickBallSilently()
+                    return
+                }
+            }
+            if (action != null) executeAction(action)
         }
     }
 
     private val overlayActions = object : QuickBallOverlayView.Actions {
         override fun onOrbPressed(downTime: Long) {
+            if (orbMinimized) return
+            finishOrbSnap()
             orbTouchDownTime = downTime
-            dragStartPosition = orbPosition
+            orbDragStartPosition = orbPosition
         }
 
         override fun onOrbDragStart() {
-            if (menuOpen) closeMenu()
-            dragStartPosition = orbPosition
+            if (orbMinimized) return
+            cancelOrbSnap()
+            orbDragStartPosition = orbPosition
         }
 
         override fun onOrbDrag(dx: Float, dy: Float) {
-            moveOrb(QuickBallPoint(dragStartPosition.x + dx, dragStartPosition.y + dy))
+            if (orbMinimized) return
+            moveOrb(
+                QuickBallPoint(
+                    orbDragStartPosition.x + dx,
+                    orbDragStartPosition.y + dy,
+                ),
+            )
         }
 
         override fun onOrbDragEnd() {
-            val overlay = overlayView ?: return
-            positionFraction = QuickBallGeometry.toFraction(
-                position = orbPosition,
-                orbSize = overlay.orbSizePx,
-                safeArea = safeArea,
-            )
-            positionStore.save(positionFraction)
+            if (orbMinimized) return
+            dockOrbToNearest()
         }
 
         override fun onOrbTap() {
+            if (orbMinimized) {
+                restoreOrb()
+                return
+            }
             if (orbTouchDownTime == lastOutsideTouchDownTime) return
-            toggleMenu()
+            finishOrbSnap()
+            openWheel()
+        }
+
+        override fun onOrbMinimizeRequested() {
+            if (orbMinimized || wheelOpen) return
+            minimizeOrb(dockSide)
+        }
+
+        override fun onOrbRestoreRequested() {
+            restoreOrb()
         }
     }
 
@@ -89,6 +214,12 @@ class QuickBallService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         positionStore = QuickBallPositionStore(this)
+        characterLoader = QuickBallCharacterLoader(this)
+        screenshotSaver = QuickBallScreenshotSaver(this)
+        characterLoader.load { bitmap ->
+            characterBitmap = bitmap
+            wheelView?.setCharacterBitmap(bitmap)
+        }
         createNotificationChannel()
     }
 
@@ -102,7 +233,7 @@ class QuickBallService : Service() {
         when (intent?.action) {
             ACTION_SHOW -> showQuickBall()
             ACTION_HIDE -> hideQuickBall()
-            else -> if (!overlayAdded) stopSelf()
+            else -> if (overlayView == null) stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -110,19 +241,37 @@ class QuickBallService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val overlay = overlayView ?: return
-        val params = windowParams ?: return
-
-        if (menuOpen) closeMenu()
-        if (overlayView == null) return
+        cancelOrbSnap()
+        if (wheelOpen || wheelView != null) {
+            removeWheelImmediate()
+        }
         safeArea = computeSafeArea()
-        orbPosition = QuickBallGeometry.fromFraction(positionFraction, overlay.orbSizePx, safeArea)
-        params.x = orbPosition.x.roundToInt()
-        params.y = orbPosition.y.roundToInt()
-        updateOverlayLayout(overlay, params)
+        val restored = QuickBallDockingGeometry.restoreDocked(
+            fraction = positionFraction,
+            orbSize = overlay.orbSizePx,
+            safeArea = safeArea,
+        )
+        positionFraction = restored.fraction
+        dockSide = restored.side
+        orbPosition = restored.position
+        overlay.setDockSide(dockSide)
+        overlay.setMinimized(orbMinimized, dockSide)
+        if (orbAttached) {
+            applyOrbWindowState(overlay, updateLayout = true)
+        } else if (overlayView != null) {
+            if (!attachOrbWindow()) {
+                Log.w(TAG, "Unable to restore Quick Ball overlay after rotation")
+                stopQuickBallSilently()
+            }
+        }
     }
 
     override fun onDestroy() {
-        removeOverlay()
+        destroyed = true
+        handler.removeCallbacksAndMessages(null)
+        removeAllOverlays()
+        characterLoader.release()
+        screenshotSaver.release()
         QuickBallController.setRunning(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         notificationManager().cancel(NOTIFICATION_ID)
@@ -147,7 +296,7 @@ class QuickBallService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        if (overlayAdded) {
+        if (overlayView != null) {
             QuickBallController.setRunning(true)
             return
         }
@@ -155,8 +304,17 @@ class QuickBallService : Service() {
         val overlay = QuickBallOverlayView(this, overlayActions)
         overlayView = overlay
         safeArea = computeSafeArea()
-        positionFraction = positionStore.load()
-        orbPosition = QuickBallGeometry.fromFraction(positionFraction, overlay.orbSizePx, safeArea)
+        val restored = QuickBallDockingGeometry.restoreDocked(
+            fraction = positionStore.load(),
+            orbSize = overlay.orbSizePx,
+            safeArea = safeArea,
+        )
+        positionFraction = restored.fraction
+        dockSide = restored.side
+        orbPosition = restored.position
+        orbMinimized = false
+        overlay.setDockSide(dockSide)
+        overlay.setMinimized(false, dockSide)
 
         val params = WindowManager.LayoutParams(
             overlay.orbSizePx.roundToInt(),
@@ -166,104 +324,300 @@ class QuickBallService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = orbPosition.x.roundToInt()
-            y = orbPosition.y.roundToInt()
         }
-        windowParams = params
+        orbParams = params
+        applyOrbWindowState(overlay, params, updateLayout = false)
 
-        try {
-            windowManager.addView(overlay, params)
-            overlayAdded = true
-            QuickBallController.setRunning(true)
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Unable to add Quick Ball overlay", error)
+        if (!attachOrbWindow()) {
+            Log.w(TAG, "Unable to add Quick Ball overlay")
             overlayView = null
-            windowParams = null
+            orbParams = null
             QuickBallController.setRunning(false)
             stopSelf()
+            return
         }
+        QuickBallController.setRunning(true)
     }
 
     private fun hideQuickBall() {
-        removeOverlay()
+        removeAllOverlays()
         QuickBallController.setRunning(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         notificationManager().cancel(NOTIFICATION_ID)
         stopSelf()
     }
 
-    private fun toggleMenu() {
-        if (menuOpen) closeMenu() else openMenu()
+    private fun stopQuickBallSilently() {
+        removeAllOverlays()
+        QuickBallController.setRunning(false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationManager().cancel(NOTIFICATION_ID)
+        stopSelf()
     }
 
-    private fun openMenu() {
-        if (menuOpen || menuView != null) return
-        val overlay = overlayView ?: return
+    private fun attachOrbWindow(): Boolean {
+        val overlay = overlayView ?: return false
+        if (orbAttached) return true
+        val params = orbParams ?: return false
+        applyOrbWindowState(overlay, params, updateLayout = false)
+        return try {
+            windowManager.addView(overlay, params)
+            orbAttached = true
+            true
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Unable to add Quick Ball overlay", error)
+            false
+        }
+    }
 
-        val menu = QuickBallMenuView(this, menuActions)
-        val menuPosition = QuickBallGeometry.placeMenu(
-            orbPosition = orbPosition,
-            orbSize = overlay.orbSizePx,
-            menuSize = menu.menuSize,
-            gap = overlay.menuGapPx,
-            safeArea = safeArea,
+    private fun removeOrbWindowOnly() {
+        val overlay = overlayView ?: return
+        if (!orbAttached) return
+        try {
+            windowManager.removeViewImmediate(overlay)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Quick Ball orb was already removed", error)
+        }
+        orbAttached = false
+    }
+
+    private fun openWheel() {
+        if (wheelOpen || wheelView != null || orbMinimized) return
+        val overlay = overlayView ?: return
+        if (!orbAttached) return
+
+        val density = resources.displayMetrics.density
+        val baseSize = QuickBallSize(
+            QuickBallWheelGeometry.BASE_WIDTH_DP * density,
+            QuickBallWheelGeometry.BASE_HEIGHT_DP * density,
         )
+        val placement = QuickBallDockingGeometry.fitExpandedWindow(
+            maxSize = baseSize,
+            safeArea = safeArea,
+            preferredSide = dockSide,
+            anchorCenterY = orbPosition.y + overlay.orbSizePx / 2f,
+        )
+        val widthPx = placement.width.roundToInt().coerceAtLeast(1)
+        val heightPx = placement.height.roundToInt().coerceAtLeast(1)
+        val windowX = placement.windowX.roundToInt().toFloat()
+        val windowY = placement.windowY.roundToInt().toFloat()
+        val actualSize = QuickBallSize(widthPx.toFloat(), heightPx.toFloat())
+        val homePlacement = placement.copy(
+            windowX = windowX,
+            windowY = windowY,
+            width = actualSize.width,
+            height = actualSize.height,
+        )
+
+        val view = QuickBallWheelView(this, overlay.orbSizePx, dockSide, wheelActions)
+        view.setAvailableActions(
+            QuickBallAction.wheelOrder.filter { isActionAvailable(it) }.toSet(),
+        )
+        characterBitmap?.let { view.setCharacterBitmap(it) }
         val params = WindowManager.LayoutParams(
-            menu.menuSize.width.roundToInt(),
-            menu.menuSize.height.roundToInt(),
+            widthPx,
+            heightPx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             BASE_WINDOW_FLAGS or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = menuPosition.x.roundToInt()
-            y = menuPosition.y.roundToInt()
+            x = windowX.roundToInt()
+            y = windowY.roundToInt()
         }
 
         try {
-            windowManager.addView(menu, params)
+            windowManager.addView(view, params)
         } catch (error: RuntimeException) {
-            Log.w(TAG, "Unable to show Quick Ball menu", error)
+            Log.w(TAG, "Unable to show Quick Ball wheel", error)
             return
         }
-        menuView = menu
-        menuOpen = true
-        overlay.setMenuOpen(true)
+
+        wheelView = view
+        wheelParams = params
+        wheelWindowX = windowX
+        wheelWindowY = windowY
+        wheelWindowSize = actualSize
+        wheelHomePlacement = homePlacement
+        moveWheelDuringTransition = false
+        wheelCollapsing = false
+        pendingAction = null
+        wheelOpen = true
+
+        removeOrbWindowOnly()
+        val relativeOrbX = orbPosition.x - homePlacement.windowX
+        val relativeOrbY = orbPosition.y - homePlacement.windowY
+        view.reveal(relativeOrbX, relativeOrbY)
     }
 
-    private fun closeMenu() {
-        if (!menuOpen && menuView == null) return
-        removeMenuView()
+    private fun beginNormalCollapse(action: QuickBallAction?) {
+        val placement = wheelHomePlacement ?: return
+        if (wheelView == null || !wheelOpen || wheelCollapsing) return
+        wheelCollapsing = true
+        pendingAction = action
+        val relativeOrbX = orbPosition.x - placement.windowX
+        val relativeOrbY = orbPosition.y - placement.windowY
+        beginCollapse(
+            relativeOrbX = relativeOrbX,
+            relativeOrbY = relativeOrbY,
+            endWindowX = placement.windowX,
+            endWindowY = placement.windowY,
+        )
     }
 
-    private fun removeMenuView() {
-        val menu = menuView
-        menuView = null
-        menuOpen = false
-        overlayView?.setMenuOpen(false)
-        if (menu == null) return
+    private fun minimizeOrb(side: QuickBallDockSide) {
+        val overlay = overlayView ?: return
+        if (orbMinimized || wheelOpen || !orbAttached) return
+        finishOrbSnap()
+        dockSide = side
+        positionFraction = QuickBallDockingGeometry.dockedFraction(
+            side = side,
+            positionY = orbPosition.y,
+            orbSize = overlay.orbSizePx,
+            safeArea = safeArea,
+        )
+        positionStore.save(positionFraction)
+        orbMinimized = true
+        overlay.setDockSide(side)
+        overlay.setMinimized(true, side)
+        applyOrbWindowState(overlay, updateLayout = true)
+    }
+
+    private fun restoreOrb() {
+        val overlay = overlayView ?: return
+        if (!orbMinimized || wheelOpen || !orbAttached) return
+        finishOrbSnap()
+        orbMinimized = false
+        val restored = QuickBallDockingGeometry.restoreDocked(
+            fraction = positionFraction,
+            orbSize = overlay.orbSizePx,
+            safeArea = safeArea,
+        )
+        positionFraction = restored.fraction
+        dockSide = restored.side
+        orbPosition = restored.position
+        overlay.setDockSide(dockSide)
+        overlay.setMinimized(false, dockSide)
+        applyOrbWindowState(overlay, updateLayout = true)
+    }
+
+    private fun dockOrbToNearest() {
+        val overlay = overlayView ?: return
+        val target = QuickBallDockingGeometry.nearestDockTarget(
+            position = orbPosition,
+            orbSize = overlay.orbSizePx,
+            safeArea = safeArea,
+        )
+        positionFraction = target.fraction
+        dockSide = target.side
+        overlay.setDockSide(dockSide)
+        positionStore.save(positionFraction)
+        if (wheelOpen) return
+        startOrbSnap(target.position)
+    }
+
+    private fun applyOrbWindowState(
+        overlay: QuickBallOverlayView,
+        updateLayout: Boolean,
+    ) {
+        val params = orbParams ?: return
+        applyOrbWindowState(overlay, params, updateLayout)
+    }
+
+    private fun applyOrbWindowState(
+        overlay: QuickBallOverlayView,
+        params: WindowManager.LayoutParams,
+        updateLayout: Boolean,
+    ) {
+        val density = resources.displayMetrics.density
+        if (orbMinimized) {
+            val placement = QuickBallDockingGeometry.minimizedTabPlacement(
+                orbPosition = orbPosition,
+                orbSize = overlay.orbSizePx,
+                tabWidth = overlay.minimizedTabWidthPx,
+                side = dockSide,
+                safeArea = safeArea,
+                edgeMargin = SAFE_AREA_MARGIN_DP * density,
+            )
+            params.width = placement.width.roundToInt()
+            params.height = placement.height.roundToInt()
+            params.x = placement.windowX.roundToInt()
+            params.y = placement.windowY.roundToInt()
+        } else {
+            params.width = overlay.orbSizePx.roundToInt()
+            params.height = overlay.orbSizePx.roundToInt()
+            params.x = orbPosition.x.roundToInt()
+            params.y = orbPosition.y.roundToInt()
+        }
+        if (updateLayout) {
+            updateOrbWindowLayout(overlay, params)
+        }
+    }
+
+    private fun beginCollapse(
+        relativeOrbX: Float,
+        relativeOrbY: Float,
+        endWindowX: Float,
+        endWindowY: Float,
+    ) {
+        val wheel = wheelView ?: return
+        wheelMoveStartX = wheelWindowX
+        wheelMoveStartY = wheelWindowY
+        wheelMoveEndX = endWindowX
+        wheelMoveEndY = endWindowY
+        moveWheelDuringTransition = true
+        wheel.collapse(relativeOrbX, relativeOrbY)
+    }
+
+    private fun updateWheelWindow(x: Float, y: Float) {
+        val wheel = wheelView ?: return
+        val params = wheelParams ?: return
+        wheelWindowX = x
+        wheelWindowY = y
+        params.x = x.roundToInt()
+        params.y = y.roundToInt()
         try {
-            windowManager.removeViewImmediate(menu)
+            windowManager.updateViewLayout(wheel, params)
         } catch (error: RuntimeException) {
-            Log.w(TAG, "Quick Ball menu was already removed", error)
+            Log.w(TAG, "Unable to move Quick Ball wheel", error)
+            removeWheelImmediate()
+            if (!attachOrbWindow()) stopQuickBallSilently()
+        }
+    }
+
+    private fun removeWheelImmediate() {
+        val wheel = wheelView
+        wheelView = null
+        wheelParams = null
+        wheelHomePlacement = null
+        wheelOpen = false
+        wheelCollapsing = false
+        moveWheelDuringTransition = false
+        pendingAction = null
+        if (wheel == null) return
+        try {
+            windowManager.removeViewImmediate(wheel)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Quick Ball wheel was already removed", error)
         }
     }
 
     private fun moveOrb(target: QuickBallPoint) {
         val overlay = overlayView ?: return
-        val params = windowParams ?: return
-
+        val params = orbParams ?: return
+        if (!orbAttached) return
         val clamped = QuickBallGeometry.clampOrb(target, overlay.orbSizePx, safeArea)
         orbPosition = clamped
         params.x = clamped.x.roundToInt()
         params.y = clamped.y.roundToInt()
-        updateOverlayLayout(overlay, params)
+        updateOrbWindowLayout(overlay, params)
     }
 
-    private fun updateOverlayLayout(
+    private fun updateOrbWindowLayout(
         overlay: QuickBallOverlayView,
         params: WindowManager.LayoutParams,
     ) {
+        if (!orbAttached) return
         try {
             windowManager.updateViewLayout(overlay, params)
         } catch (error: RuntimeException) {
@@ -272,24 +626,194 @@ class QuickBallService : Service() {
         }
     }
 
-    private fun removeOverlay() {
-        removeMenuView()
-        val overlay = overlayView ?: return
-        if (overlayAdded) {
-            try {
-                windowManager.removeViewImmediate(overlay)
-            } catch (error: RuntimeException) {
-                Log.w(TAG, "Quick Ball overlay was already removed", error)
+    private fun startOrbSnap(target: QuickBallPoint) {
+        cancelOrbSnap()
+        val start = orbPosition
+        if (abs(start.x - target.x) < 0.5f && abs(start.y - target.y) < 0.5f) {
+            orbPosition = target
+            orbParams?.let { params ->
+                params.x = target.x.roundToInt()
+                params.y = target.y.roundToInt()
+                overlayView?.let { updateOrbWindowLayout(it, params) }
             }
+            return
         }
-        overlayView = null
-        windowParams = null
-        overlayAdded = false
-        menuOpen = false
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ORB_SNAP_DURATION_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animation ->
+                val fraction = animation.animatedValue as Float
+                orbPosition = QuickBallPoint(
+                    start.x + (target.x - start.x) * fraction,
+                    start.y + (target.y - start.y) * fraction,
+                )
+                orbParams?.let { params ->
+                    params.x = orbPosition.x.roundToInt()
+                    params.y = orbPosition.y.roundToInt()
+                    overlayView?.let { updateOrbWindowLayout(it, params) }
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (snapAnimator === animation) snapAnimator = null
+                    if (cancelled) return
+                    orbPosition = target
+                    orbParams?.let { params ->
+                        params.x = target.x.roundToInt()
+                        params.y = target.y.roundToInt()
+                        if (orbAttached) {
+                            overlayView?.let { updateOrbWindowLayout(it, params) }
+                        }
+                    }
+                }
+            })
+        }
+        snapAnimator = animator
+        animator.start()
+    }
+
+    private fun cancelOrbSnap() {
+        val animator = snapAnimator
+        snapAnimator = null
+        animator?.cancel()
+    }
+
+    private fun finishOrbSnap() {
+        val animator = snapAnimator
+        snapAnimator = null
+        animator?.end()
+    }
+
+    private fun isActionAvailable(action: QuickBallAction): Boolean =
+        QuickBallActionRules.isAvailable(
+            action = action,
+            accessibilityConnected = QuickBallAccessibilityService.isConnected(),
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+
+    private fun showActionUnavailable(action: QuickBallAction) {
+        val connected = QuickBallAccessibilityService.isConnected()
+        val baseReason = QuickBallActionRules.unavailableReason(
+            action = action,
+            accessibilityConnected = connected,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+        val label = getString(action.labelRes)
+        val message = when {
+            baseReason == QuickBallActionUnavailableReason.ACCESSIBILITY ->
+                getString(R.string.quick_ball_action_unavailable_accessibility, label)
+
+            baseReason == QuickBallActionUnavailableReason.ANDROID_VERSION ->
+                getString(R.string.quick_ball_action_unavailable_version, label)
+
+            else -> getString(R.string.quick_ball_action_unavailable_system, label)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun executeAction(action: QuickBallAction) {
+        if (!isActionAvailable(action)) {
+            showActionUnavailable(action)
+            return
+        }
+        val code = QuickBallSystemActions.globalActionCode(action)
+        if (code != null) {
+            if (!QuickBallAccessibilityService.performGlobalAction(code)) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.quick_ball_action_failed, getString(action.labelRes)),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
+        when (action) {
+            QuickBallAction.VOLUME_UP -> adjustVolume(raise = true)
+            QuickBallAction.VOLUME_DOWN -> adjustVolume(raise = false)
+            QuickBallAction.SCREENSHOT -> captureScreenshot()
+            QuickBallAction.OPEN_RUNE -> openRune()
+            QuickBallAction.HIDE_QUICK_BALL -> hideQuickBall()
+            else -> Unit
+        }
+    }
+
+    private fun adjustVolume(raise: Boolean) {
+        if (!QuickBallSystemActions.adjustMediaVolume(this, raise)) {
+            Toast.makeText(
+                this,
+                getString(R.string.quick_ball_volume_unavailable),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun captureScreenshot() {
+        if (screenshotPending) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            !QuickBallAccessibilityService.isConnected()
+        ) {
+            Toast.makeText(
+                this,
+                getString(R.string.quick_ball_screenshot_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        val overlay = overlayView ?: return
+        screenshotPending = true
+        overlay.visibility = View.INVISIBLE
+        handler.postDelayed({
+            if (destroyed || !screenshotPending) return@postDelayed
+            val started = QuickBallAccessibilityService.requestScreenshot { bitmap, _ ->
+                if (destroyed || overlayView == null) {
+                    bitmap?.recycle()
+                    screenshotPending = false
+                    return@requestScreenshot
+                }
+                screenshotPending = false
+                overlayView?.visibility = View.VISIBLE
+                if (bitmap != null) {
+                    screenshotSaver.save(bitmap) { saved ->
+                        if (destroyed) return@save
+                        Toast.makeText(
+                            this,
+                            getString(
+                                if (saved) {
+                                    R.string.quick_ball_screenshot_saved
+                                } else {
+                                    R.string.quick_ball_screenshot_failed
+                                },
+                            ),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } else {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.quick_ball_screenshot_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            if (!started) {
+                screenshotPending = false
+                overlayView?.visibility = View.VISIBLE
+                Toast.makeText(
+                    this,
+                    getString(R.string.quick_ball_screenshot_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }, SCREENSHOT_HIDE_DELAY_MS)
     }
 
     private fun openRune() {
-        closeMenu()
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -301,7 +825,34 @@ class QuickBallService : Service() {
             startActivity(intent)
         } catch (error: RuntimeException) {
             Log.w(TAG, "Unable to open RUNE", error)
+            Toast.makeText(
+                this,
+                getString(
+                    R.string.quick_ball_action_failed,
+                    getString(QuickBallAction.OPEN_RUNE.labelRes),
+                ),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
+    }
+
+    private fun removeAllOverlays() {
+        cancelOrbSnap()
+        removeWheelImmediate()
+        val overlay = overlayView
+        if (overlay != null && orbAttached) {
+            try {
+                windowManager.removeViewImmediate(overlay)
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "Quick Ball overlay was already removed", error)
+            }
+        }
+        orbAttached = false
+        overlayView = null
+        orbParams = null
+        orbMinimized = false
+        screenshotPending = false
+        lastOutsideTouchDownTime = Long.MIN_VALUE
     }
 
     private fun computeSafeArea(): QuickBallRect {
@@ -312,7 +863,9 @@ class QuickBallService : Service() {
             val metrics = windowManager.currentWindowMetrics
             val bounds = metrics.bounds
             val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or
+                    WindowInsets.Type.systemGestures(),
             )
             return QuickBallGeometry.safeArea(
                 displayWidth = bounds.width().toFloat(),
@@ -416,6 +969,8 @@ class QuickBallService : Service() {
         private const val CHANNEL_ID = "rune_quick_ball"
         private const val NOTIFICATION_ID = 1001
         private const val SAFE_AREA_MARGIN_DP = 8f
+        private const val ORB_SNAP_DURATION_MS = 200L
+        private const val SCREENSHOT_HIDE_DELAY_MS = 90L
 
         private const val BASE_WINDOW_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
