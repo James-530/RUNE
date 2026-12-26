@@ -30,6 +30,7 @@ import com.rune.companion.customization.EquippedCosmetics
 @Composable
 fun RuneCharacterStage(
     body: ImageBitmap?,
+    renderMode: RuneCharacterRenderMode,
     modifier: Modifier = Modifier,
     expression: RuneExpression = RuneExpression.Neutral,
     anchors: RuneAnchors = RuneAnchors.Unset,
@@ -40,6 +41,8 @@ fun RuneCharacterStage(
     equippedCosmetics: EquippedCosmetics = EquippedCosmetics(),
 ) {
     val isResumed = rememberRuneLifecycleResumed()
+    val productionLayered = RuneCharacterAssetResolver.isProductionLayered(renderMode)
+    val effectiveAnchors = if (productionLayered) anchors else RuneAnchors.Unset
     val hasCharacter = idleFrames.isNotEmpty() || body != null
     val interactionActive = RuneIdleMotion.shouldAnimate(
         isVisible = isVisible,
@@ -104,52 +107,60 @@ fun RuneCharacterStage(
     }
 
     Box(modifier = modifier.then(interactionModifier)) {
-        RuneCosmeticLayer(
-            slot = CosmeticSlot.EFFECT,
-            equippedCosmetics = equippedCosmetics,
-            body = body,
-            idleFrames = idleFrames,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
-        RuneHoverRingLayer(anchors = anchors, modifier = Modifier.matchParentSize())
+        if (productionLayered) {
+            RuneCosmeticLayer(
+                slot = CosmeticSlot.EFFECT,
+                equippedCosmetics = equippedCosmetics,
+                renderMode = renderMode,
+                hasCharacter = hasCharacter,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+            RuneHoverRingLayer(
+                anchors = effectiveAnchors,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
         RuneBodyLayer(
             body = body,
             idleFrames = idleFrames,
             idleTimeMs = idleTimeMs,
+            renderMode = renderMode,
             modifier = Modifier.matchParentSize(),
         )
-        RuneCosmeticLayer(
-            slot = CosmeticSlot.OUTFIT,
-            equippedCosmetics = equippedCosmetics,
-            body = body,
-            idleFrames = idleFrames,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
-        RuneCosmeticLayer(
-            slot = CosmeticSlot.HEAD_ACCESSORY,
-            equippedCosmetics = equippedCosmetics,
-            body = body,
-            idleFrames = idleFrames,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
-        RuneExpressionLayer(
-            expression = displayedExpression,
-            anchor = anchors.faceplate,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
-        RuneEnergyEffectLayer(
-            anchor = anchors.chestGlyph,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
-        RuneHoverCoreLayer(
-            anchors = anchors,
-            idleTimeMs = idleTimeMs,
-            modifier = Modifier.matchParentSize(),
-        )
+        if (productionLayered) {
+            RuneCosmeticLayer(
+                slot = CosmeticSlot.OUTFIT,
+                equippedCosmetics = equippedCosmetics,
+                renderMode = renderMode,
+                hasCharacter = hasCharacter,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+            RuneCosmeticLayer(
+                slot = CosmeticSlot.HEAD_ACCESSORY,
+                equippedCosmetics = equippedCosmetics,
+                renderMode = renderMode,
+                hasCharacter = hasCharacter,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+            RuneExpressionLayer(
+                expression = displayedExpression,
+                anchor = effectiveAnchors.faceplate,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+            RuneEnergyEffectLayer(
+                anchor = effectiveAnchors.chestGlyph,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+            RuneHoverCoreLayer(
+                anchors = effectiveAnchors,
+                idleTimeMs = idleTimeMs,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
 }

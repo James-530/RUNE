@@ -10,9 +10,9 @@ data class RuneBodyPlacement(
 )
 
 /**
- * Shared placement math for the active body frame and cosmetic overlays.
- * Overlays are registered to the same canvas as the active frame, so they use
- * the exact same center, bob offset, and display size.
+ * Shared placement math for the body and production overlays. Draft frames
+ * aspect-fit their own canvas; the production body and cosmetics use the fixed
+ * design rect with the shared bob offset.
  */
 object RuneBodyLayout {
     fun placementForFrame(
@@ -38,7 +38,8 @@ object RuneBodyLayout {
         )
     }
 
-    fun fallbackPlacement(idleTimeMs: Long): RuneBodyPlacement {
+    /** Production body placement is fixed by the design rect, not by draft frame dimensions. */
+    fun productionBodyPlacement(idleTimeMs: Long): RuneBodyPlacement {
         val bob = RuneIdleMotion.bobOffset(idleTimeMs)
         return RuneBodyPlacement(
             centerX = RuneStageSpec.BODY_LEFT + RuneStageSpec.BODY_WIDTH / 2f,
@@ -47,4 +48,7 @@ object RuneBodyLayout {
             height = RuneStageSpec.BODY_HEIGHT,
         )
     }
+
+    fun fallbackPlacement(idleTimeMs: Long): RuneBodyPlacement =
+        productionBodyPlacement(idleTimeMs)
 }

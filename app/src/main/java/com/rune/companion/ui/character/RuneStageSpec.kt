@@ -54,6 +54,9 @@ object RuneStageSpec {
     const val BODY_WIDTH = 512f
     const val BODY_HEIGHT = 768f
 
+    const val BODY_MASTER_WIDTH_PX = 1024
+    const val BODY_MASTER_HEIGHT_PX = 1536
+
     const val EXPRESSION_WIDTH = 160f
     const val EXPRESSION_HEIGHT = 80f
 
@@ -149,6 +152,14 @@ object RuneStageGeometry {
 
 /** Normalized position (0..1) in the 768 x 900 stage design space. */
 data class RuneAnchor(val x: Float, val y: Float)
+
+/** Validation helpers only; they never provide or modify anchor values. */
+object RuneAnchorValidation {
+    fun isNormalized(value: Float): Boolean = value.isFinite() && value in 0f..1f
+
+    fun isValid(anchor: RuneAnchor): Boolean =
+        isNormalized(anchor.x) && isNormalized(anchor.y)
+}
 
 /**
  * Layer anchors for the approved artwork. All anchors stay unset until the

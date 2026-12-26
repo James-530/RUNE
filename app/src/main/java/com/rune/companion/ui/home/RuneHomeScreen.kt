@@ -35,13 +35,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
 import com.rune.companion.bond.BondController
 import com.rune.companion.customization.CustomizationController
-import com.rune.companion.ui.character.RuneAssetPaths
-import com.rune.companion.ui.character.RuneAssetState
 import com.rune.companion.ui.character.RuneCharacterStage
-import com.rune.companion.ui.character.RuneIdleAnimationState
-import com.rune.companion.ui.character.RuneTemporaryPreview
-import com.rune.companion.ui.character.rememberRuneAsset
-import com.rune.companion.ui.character.rememberRuneIdleAnimation
+import com.rune.companion.ui.character.rememberRuneCharacterAssets
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
@@ -56,21 +51,7 @@ fun RuneHomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val customizationState by CustomizationController.uiState.collectAsState()
-    val idleAnimation = rememberRuneIdleAnimation()
-    val idleFrames = (idleAnimation as? RuneIdleAnimationState.Ready)?.frames.orEmpty()
-    val fallbackEnabled = idleAnimation is RuneIdleAnimationState.Missing
-    val bodyAsset = rememberRuneAsset(
-        path = RuneAssetPaths.BODY_IDLE,
-        enabled = fallbackEnabled,
-    )
-    val previewAsset = rememberRuneAsset(
-        path = RuneTemporaryPreview.REFERENCE_PATH,
-        enabled = fallbackEnabled &&
-            RuneTemporaryPreview.ENABLED &&
-            bodyAsset !is RuneAssetState.Ready,
-    )
-    val stageBody = (bodyAsset as? RuneAssetState.Ready)?.image
-        ?: (previewAsset as? RuneAssetState.Ready)?.image
+    val characterAssets = rememberRuneCharacterAssets()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -95,11 +76,12 @@ fun RuneHomeScreen(
             .fillMaxSize()
             .padding(horizontal = 24.dp),
     ) {
-        if (idleFrames.isNotEmpty() || stageBody != null) {
+        if (characterAssets.hasCharacter) {
             RuneCharacterStage(
-                body = stageBody,
+                body = characterAssets.body,
+                renderMode = characterAssets.mode,
                 modifier = Modifier.fillMaxSize(),
-                idleFrames = idleFrames,
+                idleFrames = characterAssets.idleFrames,
                 equippedCosmetics = customizationState.equipped,
                 onInteractionAccepted = {
                     BondController.recordInteraction(context)

@@ -4,6 +4,23 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+
+internal fun expressionAlphaForBlink(
+    blinkAmount: Float,
+    hasBlinkImage: Boolean,
+): Float = if (hasBlinkImage) {
+    1f - blinkAmount.coerceIn(0f, 1f)
+} else {
+    1f
+}
+
+private fun validExpressionImage(state: RuneAssetState): ImageBitmap? {
+    val image = (state as? RuneAssetState.Ready)?.image ?: return null
+    return image.takeIf {
+        RuneAssetValidation.isValidExpression(it.width, it.height)
+    }
+}
 
 @Composable
 fun RuneExpressionLayer(
@@ -29,14 +46,14 @@ fun RuneExpressionLayer(
     Canvas(modifier = modifier) {
         val center = anchor?.toStagePoint() ?: return@Canvas
         val blink = RuneIdleMotion.blinkAmount(idleTimeMs.value)
-        val selectedImage = (expressionAsset as? RuneAssetState.Ready)?.image
+        val selectedImage = validExpressionImage(expressionAsset)
         val fallbackImage = if (isNeutral) {
             selectedImage
         } else {
-            (neutralAsset as? RuneAssetState.Ready)?.image
+            validExpressionImage(neutralAsset)
         }
         val expressionImage = selectedImage ?: fallbackImage
-        val blinkImage = (blinkAsset as? RuneAssetState.Ready)?.image
+        val blinkImage = validExpressionImage(blinkAsset)
 
         if (expressionImage != null) {
             drawRuneImage(
@@ -44,7 +61,10 @@ fun RuneExpressionLayer(
                 center = center,
                 width = RuneStageSpec.EXPRESSION_WIDTH,
                 height = RuneStageSpec.EXPRESSION_HEIGHT,
-                alpha = 1f - blink,
+                alpha = expressionAlphaForBlink(
+                    blinkAmount = blink,
+                    hasBlinkImage = blinkImage != null,
+                ),
             )
         }
         if (blinkImage != null) {
@@ -53,7 +73,7 @@ fun RuneExpressionLayer(
                 center = center,
                 width = RuneStageSpec.EXPRESSION_WIDTH,
                 height = RuneStageSpec.EXPRESSION_HEIGHT,
-                alpha = blink,
+                alpha = blink.coerceIn(0f, 1f),
             )
         }
     }

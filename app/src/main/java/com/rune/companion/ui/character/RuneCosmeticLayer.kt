@@ -12,8 +12,8 @@ import com.rune.companion.customization.CustomizationEngine
 import com.rune.companion.customization.EquippedCosmetics
 
 /**
- * Overlay artwork is drawn into the active body frame rect. Per-slot anchors
- * remain unset until approved artwork establishes exact placement.
+ * Cosmetics draw only in production-layered mode, registered to the fixed
+ * production body canvas. Per-slot artwork remains absent until approved art exists.
  */
 object RuneCosmeticAsset {
     fun pathFor(
@@ -27,8 +27,14 @@ object RuneCosmeticAsset {
         return RuneAssetPaths.cosmetic(item)
     }
 
-    fun shouldLoad(path: String?, hasCharacter: Boolean): Boolean =
-        path != null && hasCharacter
+    fun shouldLoad(
+        path: String?,
+        hasCharacter: Boolean,
+        renderMode: RuneCharacterRenderMode = RuneCharacterRenderMode.PRODUCTION_LAYERED,
+    ): Boolean =
+        path != null &&
+            hasCharacter &&
+            RuneCharacterAssetResolver.isProductionLayered(renderMode)
 
     fun imageOrNull(state: RuneAssetState): ImageBitmap? =
         (state as? RuneAssetState.Ready)?.image
@@ -38,14 +44,13 @@ object RuneCosmeticAsset {
 fun RuneCosmeticLayer(
     slot: CosmeticSlot,
     equippedCosmetics: EquippedCosmetics,
-    body: ImageBitmap?,
-    idleFrames: List<ImageBitmap>,
+    renderMode: RuneCharacterRenderMode,
+    hasCharacter: Boolean,
     idleTimeMs: State<Long>,
     modifier: Modifier = Modifier,
 ) {
     val path = RuneCosmeticAsset.pathFor(equippedCosmetics, slot)
-    val hasCharacter = idleFrames.isNotEmpty() || body != null
-    val enabled = RuneCosmeticAsset.shouldLoad(path, hasCharacter)
+    val enabled = RuneCosmeticAsset.shouldLoad(path, hasCharacter, renderMode)
     val asset = rememberRuneAsset(
         path = path.orEmpty(),
         enabled = enabled,
@@ -54,19 +59,7 @@ fun RuneCosmeticLayer(
     Canvas(modifier = modifier) {
         if (!enabled) return@Canvas
         val image = RuneCosmeticAsset.imageOrNull(asset) ?: return@Canvas
-        val timeMs = idleTimeMs.value
-        val frame = idleFrames.getOrNull(
-            RuneIdleMotion.idleFrameIndex(timeMs, idleFrames.size),
-        )
-        val placement = when {
-            frame != null -> RuneBodyLayout.placementForFrame(
-                frameWidth = frame.width,
-                frameHeight = frame.height,
-                idleTimeMs = timeMs,
-            )
-            body != null -> RuneBodyLayout.fallbackPlacement(timeMs)
-            else -> null
-        } ?: return@Canvas
+        val placement = RuneBodyLayout.productionBodyPlacement(idleTimeMs.value)
         drawRuneImage(
             image = image,
             center = Offset(placement.centerX, placement.centerY),

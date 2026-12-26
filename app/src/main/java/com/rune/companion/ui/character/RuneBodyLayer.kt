@@ -12,33 +12,43 @@ fun RuneBodyLayer(
     body: ImageBitmap?,
     idleFrames: List<ImageBitmap>,
     idleTimeMs: State<Long>,
+    renderMode: RuneCharacterRenderMode,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
         val timeMs = idleTimeMs.value
-        val frame = idleFrames.getOrNull(
-            RuneIdleMotion.idleFrameIndex(timeMs, idleFrames.size),
-        )
-        if (frame != null) {
-            val placement = RuneBodyLayout.placementForFrame(
-                frameWidth = frame.width,
-                frameHeight = frame.height,
-                idleTimeMs = timeMs,
-            )
-            drawRuneImage(
-                image = frame,
-                center = Offset(placement.centerX, placement.centerY),
-                width = placement.width,
-                height = placement.height,
-            )
-        } else if (body != null) {
-            val placement = RuneBodyLayout.fallbackPlacement(timeMs)
-            drawRuneImage(
-                image = body,
-                center = Offset(placement.centerX, placement.centerY),
-                width = placement.width,
-                height = placement.height,
-            )
+        when (renderMode) {
+            RuneCharacterRenderMode.PRODUCTION_LAYERED,
+            RuneCharacterRenderMode.PREVIEW_FALLBACK -> {
+                val image = body ?: return@Canvas
+                val placement = RuneBodyLayout.productionBodyPlacement(timeMs)
+                drawRuneImage(
+                    image = image,
+                    center = Offset(placement.centerX, placement.centerY),
+                    width = placement.width,
+                    height = placement.height,
+                )
+            }
+            RuneCharacterRenderMode.DRAFT_FALLBACK -> {
+                val frame = idleFrames.getOrNull(
+                    RuneIdleMotion.idleFrameIndex(timeMs, idleFrames.size),
+                ) ?: return@Canvas
+                if (!RuneAssetValidation.isValidIdleFrame(frame.width, frame.height)) {
+                    return@Canvas
+                }
+                val placement = RuneBodyLayout.placementForFrame(
+                    frameWidth = frame.width,
+                    frameHeight = frame.height,
+                    idleTimeMs = timeMs,
+                )
+                drawRuneImage(
+                    image = frame,
+                    center = Offset(placement.centerX, placement.centerY),
+                    width = placement.width,
+                    height = placement.height,
+                )
+            }
+            RuneCharacterRenderMode.NONE -> Unit
         }
     }
 }

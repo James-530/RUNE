@@ -70,6 +70,52 @@ class RuneCosmeticRenderingTest {
     }
 
     @Test
+    fun cosmetics_loadAndDrawOnlyInProductionLayeredMode() {
+        val path = RuneCosmeticAsset.pathFor(
+            EquippedCosmetics(
+                outfitId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            ),
+            CosmeticSlot.OUTFIT,
+        )
+
+        assertTrue(
+            RuneCosmeticAsset.shouldLoad(
+                path = path,
+                hasCharacter = true,
+                renderMode = RuneCharacterRenderMode.PRODUCTION_LAYERED,
+            ),
+        )
+        for (mode in listOf(
+            RuneCharacterRenderMode.DRAFT_FALLBACK,
+            RuneCharacterRenderMode.PREVIEW_FALLBACK,
+            RuneCharacterRenderMode.NONE,
+        )) {
+            assertFalse(
+                "Cosmetics must not load in $mode",
+                RuneCosmeticAsset.shouldLoad(
+                    path = path,
+                    hasCharacter = true,
+                    renderMode = mode,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun productionBodyPlacement_isFixedByDesignRectAndBob() {
+        for (timeMs in 0L..7200L step 37L) {
+            val expectedBob = RuneIdleMotion.bobOffset(timeMs)
+            val placement = RuneBodyLayout.productionBodyPlacement(timeMs)
+
+            assertEquals(384f, placement.centerX, 0f)
+            assertEquals(408f + expectedBob, placement.centerY, 0.001f)
+            assertEquals(RuneStageSpec.BODY_WIDTH, placement.width, 0f)
+            assertEquals(RuneStageSpec.BODY_HEIGHT, placement.height, 0f)
+            assertEquals(placement, RuneBodyLayout.fallbackPlacement(timeMs))
+        }
+    }
+
+    @Test
     fun missingOrLoadingArtwork_isSkippedSafely() {
         assertNull(RuneCosmeticAsset.imageOrNull(RuneAssetState.Missing))
         assertNull(RuneCosmeticAsset.imageOrNull(RuneAssetState.Loading))

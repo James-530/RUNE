@@ -19,6 +19,12 @@ class RuneStageSpecTest {
     }
 
     @Test
+    fun productionBodyMasterDimensions_matchApprovedSpec() {
+        assertEquals(1024, RuneStageSpec.BODY_MASTER_WIDTH_PX)
+        assertEquals(1536, RuneStageSpec.BODY_MASTER_HEIGHT_PX)
+    }
+
+    @Test
     fun anchors_areUnsetByDefault() {
         val anchors = RuneAnchors()
         assertNull(anchors.faceplate)

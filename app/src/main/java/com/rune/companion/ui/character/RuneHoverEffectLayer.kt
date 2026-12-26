@@ -24,12 +24,16 @@ fun RuneHoverRingLayer(
 
     Canvas(modifier = modifier) {
         val center = ringAnchor?.toStagePoint() ?: return@Canvas
-        (ringViolet as? RuneAssetState.Ready)?.image?.let { image ->
-            drawRuneImage(image, center, RuneStageSpec.RING_WIDTH, RuneStageSpec.RING_HEIGHT)
-        }
-        (ringCyan as? RuneAssetState.Ready)?.image?.let { image ->
-            drawRuneImage(image, center, RuneStageSpec.RING_WIDTH, RuneStageSpec.RING_HEIGHT)
-        }
+        (ringViolet as? RuneAssetState.Ready)?.image
+            ?.takeIf { RuneAssetValidation.isValidRing(it.width, it.height) }
+            ?.let { image ->
+                drawRuneImage(image, center, RuneStageSpec.RING_WIDTH, RuneStageSpec.RING_HEIGHT)
+            }
+        (ringCyan as? RuneAssetState.Ready)?.image
+            ?.takeIf { RuneAssetValidation.isValidRing(it.width, it.height) }
+            ?.let { image ->
+                drawRuneImage(image, center, RuneStageSpec.RING_WIDTH, RuneStageSpec.RING_HEIGHT)
+            }
     }
 }
 
@@ -48,7 +52,9 @@ fun RuneHoverCoreLayer(
     Canvas(modifier = modifier) {
         val center = hoverAnchor?.toStagePoint() ?: return@Canvas
         val strip = (hoverStrip as? RuneAssetState.Ready)?.image ?: return@Canvas
-        if (strip.width < RuneStageSpec.HOVER_FRAME_COUNT) return@Canvas
+        if (!RuneAssetValidation.isValidHoverCoreStrip(strip.width, strip.height)) {
+            return@Canvas
+        }
 
         val frameWidth = strip.width / RuneStageSpec.HOVER_FRAME_COUNT
         val frame = RuneIdleMotion.frameIndex(idleTimeMs.value)

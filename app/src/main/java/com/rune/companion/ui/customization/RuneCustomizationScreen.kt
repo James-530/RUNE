@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,13 +61,9 @@ import com.rune.companion.customization.CustomizationController
 import com.rune.companion.customization.CustomizationUiState
 import com.rune.companion.customization.EquippedCosmetics
 import com.rune.companion.customization.UnlockRule
-import com.rune.companion.ui.character.RuneAssetPaths
-import com.rune.companion.ui.character.RuneAssetState
+import com.rune.companion.ui.character.RuneCharacterAssets
 import com.rune.companion.ui.character.RuneCharacterStage
-import com.rune.companion.ui.character.RuneIdleAnimationState
-import com.rune.companion.ui.character.RuneTemporaryPreview
-import com.rune.companion.ui.character.rememberRuneAsset
-import com.rune.companion.ui.character.rememberRuneIdleAnimation
+import com.rune.companion.ui.character.rememberRuneCharacterAssets
 import com.rune.companion.ui.theme.RuneAbyss
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
@@ -91,21 +86,7 @@ fun RuneCustomizationScreen(
         CustomizationArtwork.availableItemIds(context)
     }
 
-    val idleAnimation = rememberRuneIdleAnimation()
-    val idleFrames = (idleAnimation as? RuneIdleAnimationState.Ready)?.frames.orEmpty()
-    val fallbackEnabled = idleAnimation is RuneIdleAnimationState.Missing
-    val bodyAsset = rememberRuneAsset(
-        path = RuneAssetPaths.BODY_IDLE,
-        enabled = fallbackEnabled,
-    )
-    val previewAsset = rememberRuneAsset(
-        path = RuneTemporaryPreview.REFERENCE_PATH,
-        enabled = fallbackEnabled &&
-            RuneTemporaryPreview.ENABLED &&
-            bodyAsset !is RuneAssetState.Ready,
-    )
-    val stageBody = (bodyAsset as? RuneAssetState.Ready)?.image
-        ?: (previewAsset as? RuneAssetState.Ready)?.image
+    val characterAssets = rememberRuneCharacterAssets()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -232,8 +213,7 @@ fun RuneCustomizationScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         CustomizationPreviewCard(
-                            idleFrames = idleFrames,
-                            body = stageBody,
+                            characterAssets = characterAssets,
                             equippedCosmetics = screenState.previewEquipped,
                             previewHeight = previewHeight,
                             modifier = Modifier.fillMaxWidth(),
@@ -256,8 +236,7 @@ fun RuneCustomizationScreen(
                         verticalAlignment = Alignment.Top,
                     ) {
                         CustomizationPreviewCard(
-                            idleFrames = idleFrames,
-                            body = stageBody,
+                            characterAssets = characterAssets,
                             equippedCosmetics = screenState.previewEquipped,
                             previewHeight = previewHeight,
                             modifier = Modifier.weight(0.42f),
@@ -282,8 +261,7 @@ fun RuneCustomizationScreen(
 
 @Composable
 private fun CustomizationPreviewCard(
-    idleFrames: List<ImageBitmap>,
-    body: ImageBitmap?,
+    characterAssets: RuneCharacterAssets,
     equippedCosmetics: EquippedCosmetics,
     previewHeight: Dp,
     modifier: Modifier = Modifier,
@@ -309,11 +287,12 @@ private fun CustomizationPreviewCard(
                     .height(previewHeight),
                 contentAlignment = Alignment.Center,
             ) {
-                if (idleFrames.isNotEmpty() || body != null) {
+                if (characterAssets.hasCharacter) {
                     RuneCharacterStage(
-                        body = body,
+                        body = characterAssets.body,
+                        renderMode = characterAssets.mode,
                         modifier = Modifier.fillMaxSize(),
-                        idleFrames = idleFrames,
+                        idleFrames = characterAssets.idleFrames,
                         equippedCosmetics = equippedCosmetics,
                     )
                 } else {
