@@ -37,6 +37,7 @@ import com.rune.companion.R
 import com.rune.companion.quickball.QuickBallController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.quests.QuestEvent
+import com.rune.companion.ui.character.rememberRuneBehaviorController
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneViolet
@@ -46,6 +47,7 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by QuestController.uiState.collectAsState()
+    val behaviorController = rememberRuneBehaviorController()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -116,7 +118,13 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
                         RuneQuestCard(
                             quest = quest,
                             onClaim = {
-                                QuestController.claim(context, quest.definition.id)
+                                QuestController.claim(
+                                    context = context,
+                                    questId = quest.definition.id,
+                                    onBehaviorEvent = { event ->
+                                        behaviorController?.publishEvent(event) ?: false
+                                    },
+                                )
                             },
                         )
                     }

@@ -60,7 +60,12 @@ fun RuneHomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                BondController.refresh(context)
+                BondController.refresh(
+                    context = context,
+                    onBehaviorEvent = { behaviorEvent ->
+                        behaviorController?.publishEvent(behaviorEvent) ?: false
+                    },
+                )
                 CustomizationController.refresh(context)
             }
         }
@@ -71,7 +76,12 @@ fun RuneHomeScreen(
     }
 
     LaunchedEffect(Unit) {
-        BondController.refresh(context)
+        BondController.refresh(
+            context = context,
+            onBehaviorEvent = { behaviorEvent ->
+                behaviorController?.publishEvent(behaviorEvent) ?: false
+            },
+        )
         CustomizationController.refresh(context)
     }
 
@@ -88,7 +98,12 @@ fun RuneHomeScreen(
                 idleFrames = characterAssets.idleFrames,
                 equippedCosmetics = customizationState.equipped,
                 onInteractionAccepted = {
-                    BondController.recordInteraction(context)
+                    BondController.recordInteraction(
+                        context = context,
+                        onBehaviorEvent = { behaviorEvent ->
+                            behaviorController?.publishEvent(behaviorEvent) ?: false
+                        },
+                    )
                 },
                 behaviorState = behaviorState,
                 onConsumeGreeting = { eligible ->

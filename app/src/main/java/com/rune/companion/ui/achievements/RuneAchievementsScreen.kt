@@ -48,6 +48,7 @@ import com.rune.companion.achievements.AchievementCatalog
 import com.rune.companion.achievements.AchievementController
 import com.rune.companion.achievements.AchievementItem
 import com.rune.companion.achievements.AchievementMetric
+import com.rune.companion.ui.character.rememberRuneBehaviorController
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneSurface
@@ -61,11 +62,17 @@ fun RuneAchievementsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by AchievementController.uiState.collectAsState()
+    val behaviorController = rememberRuneBehaviorController()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                AchievementController.refresh(context)
+                AchievementController.refresh(
+                    context = context,
+                    onBehaviorEvent = { behaviorEvent ->
+                        behaviorController?.publishEvent(behaviorEvent) ?: false
+                    },
+                )
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -75,7 +82,12 @@ fun RuneAchievementsScreen(
     }
 
     LaunchedEffect(Unit) {
-        AchievementController.refresh(context)
+        AchievementController.refresh(
+            context = context,
+            onBehaviorEvent = { behaviorEvent ->
+                behaviorController?.publishEvent(behaviorEvent) ?: false
+            },
+        )
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

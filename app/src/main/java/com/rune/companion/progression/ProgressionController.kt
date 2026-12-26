@@ -2,6 +2,8 @@ package com.rune.companion.progression
 
 import android.content.Context
 import android.util.Log
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.quests.DailyQuestCatalog
 import com.rune.companion.quests.QuestStateStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,16 +25,25 @@ object ProgressionController {
     private var state = ProgressionState()
     private var loaded = false
 
-    fun refresh(context: Context) {
+    fun refresh(
+        context: Context,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ) {
         val appContext = context.applicationContext
         val store = ProgressionStateStore(appContext)
         val current = loadStateIfNeeded(store)
+        val previousLevel = ProgressionEngine.levelForXp(current.totalXp)
         val claims = QuestStateStore(appContext).load(DailyQuestCatalog.quests).claims
         val result = ProgressionEngine.synchronizeAndSave(current, claims) { updated ->
             store.save(updated)
         }
         if (result.saved) {
             state = result.state
+            progressionLevelUpBehaviorEvents(
+                saved = result.saved,
+                previousLevel = previousLevel,
+                newLevel = ProgressionEngine.levelForXp(result.state.totalXp),
+            ).forEach { event -> onBehaviorEvent(event) }
         } else {
             Log.w(TAG, "Unable to save progression; keeping last saved state")
         }
@@ -74,4 +85,18 @@ object ProgressionController {
             pendingLevelUp = current.pendingLevelUp,
         )
     }
+}
+
+internal fun progressionLevelUpBehaviorEvents(
+    saved: Boolean,
+    previousLevel: Int,
+    newLevel: Int,
+): List<RuneBehaviorEvent> {
+    if (!saved || newLevel <= previousLevel) return emptyList()
+    return listOf(
+        RuneBehaviorEvent(
+            type = RuneBehaviorEventType.LevelUp,
+            identity = "level-up:$newLevel",
+        ),
+    )
 }

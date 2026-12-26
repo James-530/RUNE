@@ -90,7 +90,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (RuneApplication.recoveryBlocked) return
         QuestController.recordEvent(applicationContext, QuestEvent.APP_OPENED)
-        BondController.recordDailyVisit(applicationContext)
+        BondController.recordDailyVisit(
+            context = applicationContext,
+            onBehaviorEvent = behaviorViewModel.controller::publishEvent,
+        )
     }
 }
 

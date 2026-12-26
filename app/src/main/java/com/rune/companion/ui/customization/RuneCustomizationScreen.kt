@@ -132,7 +132,14 @@ fun RuneCustomizationScreen(
     val onEquip: () -> Unit = {
         val slot = screenState.selectedSlot
         val itemId = screenState.previewEquipped.idFor(slot)
-        val result = CustomizationController.equip(context, slot, itemId)
+        val result = CustomizationController.equip(
+            context = context,
+            slot = slot,
+            itemId = itemId,
+            onBehaviorEvent = { behaviorEvent ->
+                behaviorController?.publishEvent(behaviorEvent) ?: false
+            },
+        )
         screenState = CustomizationScreenLogic.onEquipResult(
             state = screenState,
             savedEquipped = CustomizationController.uiState.value.equipped,
@@ -141,7 +148,13 @@ fun RuneCustomizationScreen(
     }
     val onUnequip: () -> Unit = {
         val slot = screenState.selectedSlot
-        val result = CustomizationController.unequip(context, slot)
+        val result = CustomizationController.unequip(
+            context = context,
+            slot = slot,
+            onBehaviorEvent = { behaviorEvent ->
+                behaviorController?.publishEvent(behaviorEvent) ?: false
+            },
+        )
         screenState = CustomizationScreenLogic.onUnequipResult(
             state = screenState,
             savedEquipped = CustomizationController.uiState.value.equipped,

@@ -3,6 +3,8 @@ package com.rune.companion.customization
 import android.content.Context
 import android.util.Log
 import com.rune.companion.achievements.AchievementStateStore
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.bond.BondEngine
 import com.rune.companion.bond.BondStateStore
 import com.rune.companion.progression.ProgressionEngine
@@ -35,6 +37,7 @@ class CustomizationControllerCore(
     private val _uiState = uiStateFlow
     private var state = CustomizationState()
     private var loaded = false
+    private var equipTransitionSequence = 0L
 
     fun refresh() {
         val snapshot = snapshotProvider()
@@ -48,7 +51,11 @@ class CustomizationControllerCore(
         refresh()
     }
 
-    fun equip(slot: CosmeticSlot, itemId: String): EquipResult {
+    fun equip(
+        slot: CosmeticSlot,
+        itemId: String,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ): EquipResult {
         val snapshot = snapshotProvider()
         val current = CustomizationEngine.sanitize(loadStateIfNeeded(), snapshot, catalog)
         state = current
@@ -68,8 +75,21 @@ class CustomizationControllerCore(
             return EquipResult.EQUIPPED
         }
         return if (store.save(outcome.state.equipped)) {
+            val fromId = state.equipped.idFor(slot)
+            val toId = outcome.state.equipped.idFor(slot)
             state = outcome.state
             publish(state, snapshot)
+            if (fromId != toId) {
+                equipTransitionSequence += 1L
+                onBehaviorEvent(
+                    customizationChangedBehaviorEvent(
+                        slot = slot,
+                        fromId = fromId,
+                        toId = toId,
+                        sequence = equipTransitionSequence,
+                    ),
+                )
+            }
             EquipResult.EQUIPPED
         } else {
             onWarning("Unable to save customization; keeping last saved state")
@@ -78,8 +98,11 @@ class CustomizationControllerCore(
         }
     }
 
-    fun unequip(slot: CosmeticSlot): EquipResult =
-        equip(slot, CustomizationCatalog.defaultIdFor(slot))
+    fun unequip(
+        slot: CosmeticSlot,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ): EquipResult =
+        equip(slot, CustomizationCatalog.defaultIdFor(slot), onBehaviorEvent)
 
     private fun loadStateIfNeeded(): CustomizationState {
         if (!loaded) {
@@ -129,12 +152,14 @@ object CustomizationController {
         context: Context,
         slot: CosmeticSlot,
         itemId: String,
-    ): EquipResult = coreFor(context).equip(slot, itemId)
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ): EquipResult = coreFor(context).equip(slot, itemId, onBehaviorEvent)
 
     fun unequip(
         context: Context,
         slot: CosmeticSlot,
-    ): EquipResult = coreFor(context).unequip(slot)
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ): EquipResult = coreFor(context).unequip(slot, onBehaviorEvent)
 
     private fun coreFor(context: Context): CustomizationControllerCore {
         val appContext = context.applicationContext
@@ -168,3 +193,13 @@ object CustomizationController {
         )
     }
 }
+
+internal fun customizationChangedBehaviorEvent(
+    slot: CosmeticSlot,
+    fromId: String,
+    toId: String,
+    sequence: Long,
+): RuneBehaviorEvent = RuneBehaviorEvent(
+    type = RuneBehaviorEventType.CustomizationChanged,
+    identity = "customization:${slot.name}:$fromId->$toId:$sequence",
+)

@@ -49,6 +49,7 @@ import com.rune.companion.R
 import com.rune.companion.progression.LevelProgress
 import com.rune.companion.progression.LevelUpEvent
 import com.rune.companion.progression.ProgressionController
+import com.rune.companion.ui.character.rememberRuneBehaviorController
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneSurface
@@ -62,11 +63,17 @@ fun RuneProgressionScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by ProgressionController.uiState.collectAsState()
+    val behaviorController = rememberRuneBehaviorController()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                ProgressionController.refresh(context)
+                ProgressionController.refresh(
+                    context = context,
+                    onBehaviorEvent = { behaviorEvent ->
+                        behaviorController?.publishEvent(behaviorEvent) ?: false
+                    },
+                )
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -76,7 +83,12 @@ fun RuneProgressionScreen(
     }
 
     LaunchedEffect(Unit) {
-        ProgressionController.refresh(context)
+        ProgressionController.refresh(
+            context = context,
+            onBehaviorEvent = { behaviorEvent ->
+                behaviorController?.publishEvent(behaviorEvent) ?: false
+            },
+        )
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

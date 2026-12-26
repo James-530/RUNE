@@ -1,6 +1,8 @@
 package com.rune.companion.quests
 
 import android.content.Context
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +40,11 @@ object QuestController {
         applyState(context, updated)
     }
 
-    fun claim(context: Context, questId: String): ClaimResult {
+    fun claim(
+        context: Context,
+        questId: String,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ): ClaimResult {
         val today = todayIsoDate()
         val current = loadStateIfNeeded(context)
         val outcome = DailyQuestEngine.claim(
@@ -48,7 +54,13 @@ object QuestController {
             claimedAtEpochMillis = System.currentTimeMillis(),
             catalog = DailyQuestCatalog.quests,
         )
-        applyState(context, outcome.state)
+        val saved = applyState(context, outcome.state)
+        questClaimedBehaviorEvents(
+            result = outcome.result,
+            saved = saved,
+            date = today,
+            questId = questId,
+        ).forEach { event -> onBehaviorEvent(event) }
         return outcome.result
     }
 
@@ -60,9 +72,10 @@ object QuestController {
         return state
     }
 
-    private fun applyState(context: Context, updated: DailyQuestState) {
+    private fun applyState(context: Context, updated: DailyQuestState): Boolean {
+        var saved = true
         if (updated != state) {
-            store(context).save(updated, DailyQuestCatalog.quests)
+            saved = store(context).save(updated, DailyQuestCatalog.quests)
             state = updated
         }
         _uiState.value = DailyQuestsUiState(
@@ -70,10 +83,26 @@ object QuestController {
             quests = DailyQuestEngine.items(updated, DailyQuestCatalog.quests),
             loaded = true,
         )
+        return saved
     }
 
     private fun store(context: Context): QuestStateStore =
         QuestStateStore(context.applicationContext)
 
     private fun todayIsoDate(): String = LocalDate.now().toString()
+}
+
+internal fun questClaimedBehaviorEvents(
+    result: ClaimResult,
+    saved: Boolean,
+    date: String,
+    questId: String,
+): List<RuneBehaviorEvent> {
+    if (result != ClaimResult.CLAIMED || !saved) return emptyList()
+    return listOf(
+        RuneBehaviorEvent(
+            type = RuneBehaviorEventType.QuestClaimed,
+            identity = "quest-claimed:$date|$questId",
+        ),
+    )
 }

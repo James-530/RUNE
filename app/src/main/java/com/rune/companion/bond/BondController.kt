@@ -2,6 +2,8 @@ package com.rune.companion.bond
 
 import android.content.Context
 import android.util.Log
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.quests.DailyQuestCatalog
 import com.rune.companion.quests.QuestStateStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,10 @@ object BondController {
     private var state = BondState()
     private var loaded = false
 
-    fun refresh(context: Context) {
+    fun refresh(
+        context: Context,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ) {
         val appContext = context.applicationContext
         val store = BondStateStore(appContext)
         val current = loadStateIfNeeded(store)
@@ -32,7 +37,12 @@ object BondController {
             .load(DailyQuestCatalog.quests)
             .claims
         val updated = BondEngine.synchronizeClaims(current, claims)
-        applyState(store, updated)
+        val saved = applyState(store, updated)
+        bondMilestoneBehaviorEvents(
+            saved = saved,
+            previousPendingMilestoneLevel = current.pendingMilestoneLevel,
+            newPendingMilestoneLevel = updated.pendingMilestoneLevel,
+        ).forEach { event -> onBehaviorEvent(event) }
     }
 
     fun reload(context: Context) {
@@ -40,18 +50,34 @@ object BondController {
         refresh(context)
     }
 
-    fun recordDailyVisit(context: Context) {
+    fun recordDailyVisit(
+        context: Context,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ) {
         val store = BondStateStore(context.applicationContext)
         val current = loadStateIfNeeded(store)
         val updated = BondEngine.recordDailyVisit(current, todayIsoDate())
-        applyState(store, updated)
+        val saved = applyState(store, updated)
+        bondMilestoneBehaviorEvents(
+            saved = saved,
+            previousPendingMilestoneLevel = current.pendingMilestoneLevel,
+            newPendingMilestoneLevel = updated.pendingMilestoneLevel,
+        ).forEach { event -> onBehaviorEvent(event) }
     }
 
-    fun recordInteraction(context: Context) {
+    fun recordInteraction(
+        context: Context,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ) {
         val store = BondStateStore(context.applicationContext)
         val current = loadStateIfNeeded(store)
         val updated = BondEngine.recordInteraction(current, todayIsoDate())
-        applyState(store, updated)
+        val saved = applyState(store, updated)
+        bondMilestoneBehaviorEvents(
+            saved = saved,
+            previousPendingMilestoneLevel = current.pendingMilestoneLevel,
+            newPendingMilestoneLevel = updated.pendingMilestoneLevel,
+        ).forEach { event -> onBehaviorEvent(event) }
     }
 
     fun dismissMilestone(context: Context) {
@@ -69,17 +95,20 @@ object BondController {
         return state
     }
 
-    private fun applyState(store: BondStateStore, updated: BondState) {
+    private fun applyState(store: BondStateStore, updated: BondState): Boolean {
         if (updated == state) {
             publish(state)
-            return
+            return true
         }
-        if (store.save(updated)) {
+        val saved = if (store.save(updated)) {
             state = updated
+            true
         } else {
             Log.w(TAG, "Unable to save bond state; keeping last saved state")
+            false
         }
         publish(state)
+        return saved
     }
 
     private fun publish(current: BondState) {
@@ -91,4 +120,19 @@ object BondController {
     }
 
     private fun todayIsoDate(): String = LocalDate.now().toString()
+}
+
+internal fun bondMilestoneBehaviorEvents(
+    saved: Boolean,
+    previousPendingMilestoneLevel: Int?,
+    newPendingMilestoneLevel: Int?,
+): List<RuneBehaviorEvent> {
+    if (!saved || newPendingMilestoneLevel == null) return emptyList()
+    if (newPendingMilestoneLevel == previousPendingMilestoneLevel) return emptyList()
+    return listOf(
+        RuneBehaviorEvent(
+            type = RuneBehaviorEventType.BondMilestone,
+            identity = "bond-milestone:$newPendingMilestoneLevel",
+        ),
+    )
 }

@@ -2,6 +2,8 @@ package com.rune.companion.achievements
 
 import android.content.Context
 import android.util.Log
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.progression.ProgressionEngine
 import com.rune.companion.progression.ProgressionStateStore
 import com.rune.companion.quests.DailyQuestCatalog
@@ -26,7 +28,10 @@ object AchievementController {
     private var state = AchievementState()
     private var loaded = false
 
-    fun refresh(context: Context) {
+    fun refresh(
+        context: Context,
+        onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
+    ) {
         val appContext = context.applicationContext
         val store = AchievementStateStore(appContext)
         val current = loadStateIfNeeded(store)
@@ -45,6 +50,10 @@ object AchievementController {
             Log.w(TAG, "Unable to save achievements; keeping last saved state")
         }
         publish(state, snapshot)
+        achievementUnlockedBehaviorEvents(
+            saved = result.saved,
+            newlyUnlockedIds = result.newlyUnlockedIds,
+        ).forEach { event -> onBehaviorEvent(event) }
     }
 
     fun reload(context: Context) {
@@ -72,4 +81,20 @@ object AchievementController {
             totalCount = items.size,
         )
     }
+}
+
+internal fun achievementUnlockedBehaviorEvents(
+    saved: Boolean,
+    newlyUnlockedIds: Set<String>,
+): List<RuneBehaviorEvent> {
+    if (!saved || newlyUnlockedIds.isEmpty()) return emptyList()
+    return AchievementCatalog.achievements
+        .map { it.id }
+        .filter { it in newlyUnlockedIds }
+        .map { id ->
+            RuneBehaviorEvent(
+                type = RuneBehaviorEventType.AchievementUnlocked,
+                identity = "achievement-unlocked:$id",
+            )
+        }
 }

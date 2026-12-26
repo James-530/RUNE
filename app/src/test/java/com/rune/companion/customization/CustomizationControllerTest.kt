@@ -1,6 +1,8 @@
 package com.rune.companion.customization
 
 import com.rune.companion.achievements.AchievementCatalog
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -371,6 +373,257 @@ class CustomizationControllerTest {
         assertEquals(
             CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
             controller.uiState.value.equipped.outfitId,
+        )
+    }
+
+    @Test
+    fun successfulEquipAndUnequip_emitOneEventEach() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 2) }
+        controller.refresh()
+        val events = mutableListOf<RuneBehaviorEvent>()
+        val listener: (RuneBehaviorEvent) -> Boolean = { event ->
+            events += event
+            true
+        }
+
+        val equipResult = controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            onBehaviorEvent = listener,
+        )
+        val unequipResult = controller.unequip(
+            slot = CosmeticSlot.OUTFIT,
+            onBehaviorEvent = listener,
+        )
+
+        assertEquals(EquipResult.EQUIPPED, equipResult)
+        assertEquals(EquipResult.EQUIPPED, unequipResult)
+        assertEquals(2, events.size)
+        assertTrue(events.all { it.type == RuneBehaviorEventType.CustomizationChanged })
+        assertEquals(
+            "customization:OUTFIT:outfit_default->outfit_azure_trim:1",
+            events[0].identity,
+        )
+        assertEquals(
+            "customization:OUTFIT:outfit_azure_trim->outfit_default:2",
+            events[1].identity,
+        )
+    }
+
+    @Test
+    fun sameItemEquipAndDefaultUnequip_emitNone() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 2) }
+        controller.refresh()
+        val events = mutableListOf<RuneBehaviorEvent>()
+        val listener: (RuneBehaviorEvent) -> Boolean = { event ->
+            events += event
+            true
+        }
+        val savesBefore = preferences.saveCount
+
+        assertEquals(
+            EquipResult.EQUIPPED,
+            controller.equip(
+                slot = CosmeticSlot.OUTFIT,
+                itemId = CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                onBehaviorEvent = listener,
+            ),
+        )
+        assertEquals(
+            EquipResult.EQUIPPED,
+            controller.unequip(
+                slot = CosmeticSlot.OUTFIT,
+                onBehaviorEvent = listener,
+            ),
+        )
+        assertTrue(events.isEmpty())
+        assertEquals(savesBefore, preferences.saveCount)
+
+        assertEquals(
+            EquipResult.EQUIPPED,
+            controller.equip(
+                slot = CosmeticSlot.OUTFIT,
+                itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            ),
+        )
+        val savesAfterEquip = preferences.saveCount
+        assertEquals(
+            EquipResult.EQUIPPED,
+            controller.equip(
+                slot = CosmeticSlot.OUTFIT,
+                itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                onBehaviorEvent = listener,
+            ),
+        )
+        assertTrue(events.isEmpty())
+        assertEquals(savesAfterEquip, preferences.saveCount)
+    }
+
+    @Test
+    fun rejectedEquipOperations_emitNone() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 1) }
+        controller.refresh()
+        val events = mutableListOf<RuneBehaviorEvent>()
+        val listener: (RuneBehaviorEvent) -> Boolean = { event ->
+            events += event
+            true
+        }
+
+        assertEquals(
+            EquipResult.UNKNOWN_ITEM,
+            controller.equip(CosmeticSlot.OUTFIT, "missing_item", listener),
+        )
+        assertEquals(
+            EquipResult.WRONG_SLOT,
+            controller.equip(
+                CosmeticSlot.HEAD_ACCESSORY,
+                CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                listener,
+            ),
+        )
+        assertEquals(
+            EquipResult.LOCKED,
+            controller.equip(
+                CosmeticSlot.OUTFIT,
+                CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+                listener,
+            ),
+        )
+        assertTrue(events.isEmpty())
+        assertEquals(EquippedCosmetics(), controller.uiState.value.equipped)
+    }
+
+    @Test
+    fun saveFailure_emitsNone() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 2) }
+        controller.refresh()
+        preferences.saveResult = false
+        val events = mutableListOf<RuneBehaviorEvent>()
+
+        val result = controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            onBehaviorEvent = { event ->
+                events += event
+                true
+            },
+        )
+
+        assertEquals(EquipResult.SAVE_FAILED, result)
+        assertTrue(events.isEmpty())
+        assertEquals(EquippedCosmetics(), controller.uiState.value.equipped)
+        assertFalse(
+            preferences.values.containsKey(CustomizationStateStore.KEY_EQUIPPED_OUTFIT),
+        )
+    }
+
+    @Test
+    fun sanitizationRefreshAndReload_emitNone() {
+        val preferences = FakeCustomizationPreferences()
+        preferences.values[CustomizationStateStore.KEY_EQUIPPED_OUTFIT] =
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID
+        val controller = controller(preferences) { snapshot(bondLevel = 1) }
+        val events = mutableListOf<RuneBehaviorEvent>()
+        val listener: (RuneBehaviorEvent) -> Boolean = { event ->
+            events += event
+            true
+        }
+
+        controller.refresh()
+        controller.reload()
+        assertEquals(
+            EquippedCosmetics(),
+            controller.uiState.value.equipped,
+        )
+
+        val savesBefore = preferences.saveCount
+        controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.DEFAULT_OUTFIT_ID,
+            onBehaviorEvent = listener,
+        )
+
+        assertTrue(events.isEmpty())
+        assertEquals(savesBefore, preferences.saveCount)
+    }
+
+    @Test
+    fun repeatedToggles_produceDistinctIdentities() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 2) }
+        controller.refresh()
+        val events = mutableListOf<RuneBehaviorEvent>()
+        val listener: (RuneBehaviorEvent) -> Boolean = { event ->
+            events += event
+            true
+        }
+
+        controller.equip(
+            CosmeticSlot.OUTFIT,
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            listener,
+        )
+        controller.unequip(CosmeticSlot.OUTFIT, listener)
+        controller.equip(
+            CosmeticSlot.OUTFIT,
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            listener,
+        )
+        controller.unequip(CosmeticSlot.OUTFIT, listener)
+
+        assertEquals(4, events.size)
+        assertEquals(4, events.map { it.identity }.toSet().size)
+        assertEquals(
+            "customization:OUTFIT:outfit_default->outfit_azure_trim:1",
+            events[0].identity,
+        )
+        assertEquals(
+            "customization:OUTFIT:outfit_azure_trim->outfit_default:2",
+            events[1].identity,
+        )
+        assertEquals(
+            "customization:OUTFIT:outfit_default->outfit_azure_trim:3",
+            events[2].identity,
+        )
+        assertEquals(
+            "customization:OUTFIT:outfit_azure_trim->outfit_default:4",
+            events[3].identity,
+        )
+    }
+
+    @Test
+    fun callbackInvocation_doesNotAlterStateOrPreferences() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = controller(preferences) { snapshot(bondLevel = 2) }
+        controller.refresh()
+        var callbackCount = 0
+
+        val result = controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            onBehaviorEvent = { event ->
+                callbackCount++
+                assertEquals(
+                    "customization:OUTFIT:outfit_default->outfit_azure_trim:1",
+                    event.identity,
+                )
+                false
+            },
+        )
+
+        assertEquals(EquipResult.EQUIPPED, result)
+        assertEquals(1, callbackCount)
+        assertEquals(
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            controller.uiState.value.equipped.outfitId,
+        )
+        assertEquals(
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            preferences.values[CustomizationStateStore.KEY_EQUIPPED_OUTFIT],
         )
     }
 }
