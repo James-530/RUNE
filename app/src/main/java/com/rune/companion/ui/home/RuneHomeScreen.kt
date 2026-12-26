@@ -36,6 +36,8 @@ import com.rune.companion.R
 import com.rune.companion.bond.BondController
 import com.rune.companion.customization.CustomizationController
 import com.rune.companion.ui.character.RuneCharacterStage
+import com.rune.companion.ui.character.rememberRuneBehaviorController
+import com.rune.companion.ui.character.rememberRuneBehaviorState
 import com.rune.companion.ui.character.rememberRuneCharacterAssets
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.theme.RuneCyan
@@ -51,6 +53,8 @@ fun RuneHomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val customizationState by CustomizationController.uiState.collectAsState()
+    val behaviorController = rememberRuneBehaviorController()
+    val behaviorState by rememberRuneBehaviorState(behaviorController)
     val characterAssets = rememberRuneCharacterAssets()
 
     DisposableEffect(lifecycleOwner) {
@@ -85,6 +89,10 @@ fun RuneHomeScreen(
                 equippedCosmetics = customizationState.equipped,
                 onInteractionAccepted = {
                     BondController.recordInteraction(context)
+                },
+                behaviorState = behaviorState,
+                onConsumeGreeting = { eligible ->
+                    behaviorController?.consumePendingGreeting(eligible)
                 },
             )
         } else {

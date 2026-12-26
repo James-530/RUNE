@@ -3,6 +3,7 @@ package com.rune.companion.ui.character
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import com.rune.companion.R
+import com.rune.companion.behavior.RuneBehaviorSnapshot
 import com.rune.companion.customization.CosmeticSlot
 import com.rune.companion.customization.EquippedCosmetics
 
@@ -39,6 +41,8 @@ fun RuneCharacterStage(
     onInteractionAccepted: () -> Unit = {},
     idleFrames: List<ImageBitmap> = emptyList(),
     equippedCosmetics: EquippedCosmetics = EquippedCosmetics(),
+    behaviorState: RuneBehaviorSnapshot = RuneBehaviorSnapshot(),
+    onConsumeGreeting: (Boolean) -> Unit = {},
 ) {
     val isResumed = rememberRuneLifecycleResumed()
     val productionLayered = RuneCharacterAssetResolver.isProductionLayered(renderMode)
@@ -53,13 +57,28 @@ fun RuneCharacterStage(
     val interactionState = remember { mutableStateOf(RuneInteractionState()) }
     val currentConfig = rememberUpdatedState(interactionConfig)
     val currentOnAccepted = rememberUpdatedState(onInteractionAccepted)
+    val currentOnConsumeGreeting = rememberUpdatedState(onConsumeGreeting)
+    val greetingEligible = RuneCharacterBehaviorRules.isGreetingEligible(
+        isVisible = isVisible,
+        isResumed = isResumed.value,
+        hasCharacter = hasCharacter,
+    )
+    val pendingGreeting = behaviorState.pendingGreeting
 
-    val displayedExpression by remember(expression) {
+    LaunchedEffect(pendingGreeting?.identity, greetingEligible) {
+        if (pendingGreeting != null) {
+            currentOnConsumeGreeting.value(greetingEligible)
+        }
+    }
+
+    val behaviorExpression = behaviorState.activeReaction?.expression
+    val displayedExpression by remember(expression, behaviorExpression) {
         derivedStateOf {
-            RuneInteractionEngine.displayedExpression(
-                state = interactionState.value,
-                nowMs = idleTimeMs.value,
+            RuneCharacterBehaviorRules.displayedExpression(
                 baseExpression = expression,
+                behaviorExpression = behaviorExpression,
+                interactionState = interactionState.value,
+                nowMs = idleTimeMs.value,
             )
         }
     }

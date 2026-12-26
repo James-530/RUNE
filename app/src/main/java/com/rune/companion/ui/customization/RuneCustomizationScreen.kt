@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
 import com.rune.companion.achievements.AchievementCatalog
+import com.rune.companion.behavior.RuneBehaviorSnapshot
 import com.rune.companion.customization.CosmeticItemUiState
 import com.rune.companion.customization.CosmeticSlot
 import com.rune.companion.customization.CustomizationController
@@ -63,6 +64,8 @@ import com.rune.companion.customization.EquippedCosmetics
 import com.rune.companion.customization.UnlockRule
 import com.rune.companion.ui.character.RuneCharacterAssets
 import com.rune.companion.ui.character.RuneCharacterStage
+import com.rune.companion.ui.character.rememberRuneBehaviorController
+import com.rune.companion.ui.character.rememberRuneBehaviorState
 import com.rune.companion.ui.character.rememberRuneCharacterAssets
 import com.rune.companion.ui.theme.RuneAbyss
 import com.rune.companion.ui.theme.RuneCyan
@@ -87,6 +90,11 @@ fun RuneCustomizationScreen(
     }
 
     val characterAssets = rememberRuneCharacterAssets()
+    val behaviorController = rememberRuneBehaviorController()
+    val behaviorState by rememberRuneBehaviorState(behaviorController)
+    val onConsumeGreeting: (Boolean) -> Unit = { eligible ->
+        behaviorController?.consumePendingGreeting(eligible)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -216,6 +224,8 @@ fun RuneCustomizationScreen(
                             characterAssets = characterAssets,
                             equippedCosmetics = screenState.previewEquipped,
                             previewHeight = previewHeight,
+                            behaviorState = behaviorState,
+                            onConsumeGreeting = onConsumeGreeting,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         CustomizationControls(
@@ -239,6 +249,8 @@ fun RuneCustomizationScreen(
                             characterAssets = characterAssets,
                             equippedCosmetics = screenState.previewEquipped,
                             previewHeight = previewHeight,
+                            behaviorState = behaviorState,
+                            onConsumeGreeting = onConsumeGreeting,
                             modifier = Modifier.weight(0.42f),
                         )
                         CustomizationControls(
@@ -264,6 +276,8 @@ private fun CustomizationPreviewCard(
     characterAssets: RuneCharacterAssets,
     equippedCosmetics: EquippedCosmetics,
     previewHeight: Dp,
+    behaviorState: RuneBehaviorSnapshot = RuneBehaviorSnapshot(),
+    onConsumeGreeting: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -294,6 +308,8 @@ private fun CustomizationPreviewCard(
                         modifier = Modifier.fillMaxSize(),
                         idleFrames = characterAssets.idleFrames,
                         equippedCosmetics = equippedCosmetics,
+                        behaviorState = behaviorState,
+                        onConsumeGreeting = onConsumeGreeting,
                     )
                 } else {
                     Text(

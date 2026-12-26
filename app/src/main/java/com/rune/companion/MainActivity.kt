@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,16 +25,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rune.companion.behavior.RuneForegroundInput
 import com.rune.companion.bond.BondController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.quests.QuestEvent
 import com.rune.companion.ui.RuneApp
+import com.rune.companion.ui.character.RuneBehaviorHost
+import com.rune.companion.ui.character.RuneBehaviorViewModel
 import com.rune.companion.ui.theme.RuneAbyss
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneTheme
 
 class MainActivity : ComponentActivity() {
+    private val behaviorViewModel: RuneBehaviorViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -56,9 +62,28 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             RuneTheme {
-                RuneApp()
+                RuneBehaviorHost(controller = behaviorViewModel.controller) {
+                    RuneApp()
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (RuneApplication.recoveryBlocked) return
+        behaviorViewModel.controller.onForegroundInput(RuneForegroundInput.STARTED)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (RuneApplication.recoveryBlocked) return
+        val input = if (isChangingConfigurations) {
+            RuneForegroundInput.CONFIGURATION_CHANGE_STOPPED
+        } else {
+            RuneForegroundInput.STOPPED
+        }
+        behaviorViewModel.controller.onForegroundInput(input)
     }
 
     override fun onResume() {
