@@ -1,0 +1,251 @@
+package com.rune.companion.behavior
+
+import com.rune.companion.ui.character.RuneExpression
+
+/**
+ * Approved event-to-expression policy. Priorities are strict: only a higher
+ * priority event may replace an active reaction.
+ */
+enum class RuneBehaviorEventType(
+    val expression: RuneExpression,
+    val priority: Int,
+) {
+    ForegroundGreeting(RuneExpression.Curious, 6),
+    LevelUp(RuneExpression.Surprised, 5),
+    AchievementUnlocked(RuneExpression.Happy, 4),
+    BondMilestone(RuneExpression.Happy, 3),
+    QuestClaimed(RuneExpression.Happy, 2),
+    CustomizationChanged(RuneExpression.Curious, 1),
+    SubtleIdleMoment(RuneExpression.Thinking, 0),
+}
+
+data class RuneBehaviorEvent(
+    val type: RuneBehaviorEventType,
+    val identity: String,
+)
+
+data class RuneBehaviorEventIdentity(
+    val type: RuneBehaviorEventType,
+    val identity: String,
+)
+
+data class RuneBehaviorReaction(
+    val type: RuneBehaviorEventType,
+    val expression: RuneExpression,
+    val priority: Int,
+    val startedAtMs: Long,
+    val endsAtMs: Long,
+)
+
+data class RuneBehaviorTiming(
+    val durationMs: Long,
+    val cooldownMs: Long,
+)
+
+private const val GREETING_DURATION_MS = 1_800L
+private const val GREETING_COOLDOWN_MS = 0L
+private const val LEVEL_UP_DURATION_MS = 2_000L
+private const val LEVEL_UP_COOLDOWN_MS = 4_000L
+private const val ACHIEVEMENT_DURATION_MS = 1_800L
+private const val ACHIEVEMENT_COOLDOWN_MS = 3_000L
+private const val BOND_MILESTONE_DURATION_MS = 1_800L
+private const val BOND_MILESTONE_COOLDOWN_MS = 3_000L
+private const val QUEST_CLAIM_DURATION_MS = 1_400L
+private const val QUEST_CLAIM_COOLDOWN_MS = 2_000L
+private const val CUSTOMIZATION_DURATION_MS = 1_200L
+private const val CUSTOMIZATION_COOLDOWN_MS = 1_500L
+private const val IDLE_MOMENT_DURATION_MS = 1_600L
+private const val IDLE_MOMENT_COOLDOWN_MS = 8_000L
+private const val DEFAULT_MAX_REMEMBERED_IDENTITIES = 128
+
+private val DefaultBehaviorTimings: Map<RuneBehaviorEventType, RuneBehaviorTiming> = mapOf(
+    RuneBehaviorEventType.ForegroundGreeting to RuneBehaviorTiming(
+        durationMs = GREETING_DURATION_MS,
+        cooldownMs = GREETING_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.LevelUp to RuneBehaviorTiming(
+        durationMs = LEVEL_UP_DURATION_MS,
+        cooldownMs = LEVEL_UP_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.AchievementUnlocked to RuneBehaviorTiming(
+        durationMs = ACHIEVEMENT_DURATION_MS,
+        cooldownMs = ACHIEVEMENT_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.BondMilestone to RuneBehaviorTiming(
+        durationMs = BOND_MILESTONE_DURATION_MS,
+        cooldownMs = BOND_MILESTONE_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.QuestClaimed to RuneBehaviorTiming(
+        durationMs = QUEST_CLAIM_DURATION_MS,
+        cooldownMs = QUEST_CLAIM_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.CustomizationChanged to RuneBehaviorTiming(
+        durationMs = CUSTOMIZATION_DURATION_MS,
+        cooldownMs = CUSTOMIZATION_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.SubtleIdleMoment to RuneBehaviorTiming(
+        durationMs = IDLE_MOMENT_DURATION_MS,
+        cooldownMs = IDLE_MOMENT_COOLDOWN_MS,
+    ),
+)
+
+/**
+ * Pure timing configuration. Defaults are brief and calm: reactions last
+ * 1.2-2.0 seconds, meaningful events have short per-type cooldowns, and the
+ * greeting has no time cooldown because it is deduplicated per foreground cycle
+ * via its event identity. Idle moments are spaced 8 seconds apart so they never
+ * become continuous.
+ */
+data class RuneBehaviorConfig(
+    val timingByType: Map<RuneBehaviorEventType, RuneBehaviorTiming> = DefaultBehaviorTimings,
+    val maxRememberedEventIdentities: Int = DEFAULT_MAX_REMEMBERED_IDENTITIES,
+) {
+    fun timingFor(type: RuneBehaviorEventType): RuneBehaviorTiming =
+        timingByType[type] ?: DefaultBehaviorTimings.getValue(type)
+
+    companion object {
+        val Default = RuneBehaviorConfig()
+    }
+}
+
+enum class RuneBehaviorRejectionReason {
+    INVALID_IDENTITY,
+    OUT_OF_ORDER_TIMESTAMP,
+    DUPLICATE_EVENT,
+    COOLDOWN_ACTIVE,
+    LOWER_OR_EQUAL_PRIORITY,
+}
+
+/**
+ * Minimal behavior state: the currently stored reaction, a bounded list of
+ * accepted event identities, and the last accepted time per event type.
+ * There is no pending-event queue.
+ */
+data class RuneBehaviorState(
+    val reaction: RuneBehaviorReaction? = null,
+    val rememberedEventIdentities: List<RuneBehaviorEventIdentity> = emptyList(),
+    val lastAcceptedAtMsByType: Map<RuneBehaviorEventType, Long> = emptyMap(),
+)
+
+data class RuneBehaviorResult(
+    val state: RuneBehaviorState,
+    val accepted: Boolean,
+    val rejectionReason: RuneBehaviorRejectionReason? = null,
+)
+
+/**
+ * Pure behavior rules. Callers supply monotonic milliseconds; the engine has no
+ * clock, scheduling, persistence, or UI dependency. Reactions are active on the
+ * half-open interval [startedAtMs, endsAtMs).
+ */
+object RuneBehaviorEngine {
+    fun onEvent(
+        state: RuneBehaviorState,
+        event: RuneBehaviorEvent,
+        nowMs: Long,
+        config: RuneBehaviorConfig = RuneBehaviorConfig.Default,
+    ): RuneBehaviorResult {
+        val safeNow = nowMs.coerceAtLeast(0L)
+        if (event.identity.isBlank()) {
+            return rejected(state, RuneBehaviorRejectionReason.INVALID_IDENTITY)
+        }
+
+        val latestAcceptedAtMs = latestAcceptedAtMs(state)
+        if (latestAcceptedAtMs != null && safeNow < latestAcceptedAtMs) {
+            return rejected(state, RuneBehaviorRejectionReason.OUT_OF_ORDER_TIMESTAMP)
+        }
+
+        val identity = RuneBehaviorEventIdentity(event.type, event.identity)
+        if (identity in state.rememberedEventIdentities) {
+            return rejected(state, RuneBehaviorRejectionReason.DUPLICATE_EVENT)
+        }
+
+        if (cooldownRemainingMs(state, event.type, safeNow, config) > 0L) {
+            return rejected(state, RuneBehaviorRejectionReason.COOLDOWN_ACTIVE)
+        }
+
+        val active = activeReaction(state, safeNow)
+        if (active != null && event.type.priority <= active.priority) {
+            return rejected(state, RuneBehaviorRejectionReason.LOWER_OR_EQUAL_PRIORITY)
+        }
+
+        val timing = config.timingFor(event.type)
+        val durationMs = timing.durationMs.coerceAtLeast(0L)
+        val reaction = RuneBehaviorReaction(
+            type = event.type,
+            expression = event.type.expression,
+            priority = event.type.priority,
+            startedAtMs = safeNow,
+            endsAtMs = saturatingAdd(safeNow, durationMs),
+        )
+        val identityLimit = config.maxRememberedEventIdentities.coerceAtLeast(0)
+        val rememberedIdentities = if (identityLimit == 0) {
+            emptyList()
+        } else {
+            (state.rememberedEventIdentities + identity).takeLast(identityLimit)
+        }
+        val updated = state.copy(
+            reaction = reaction,
+            rememberedEventIdentities = rememberedIdentities,
+            lastAcceptedAtMsByType = state.lastAcceptedAtMsByType + (event.type to safeNow),
+        )
+        return RuneBehaviorResult(state = updated, accepted = true)
+    }
+
+    fun activeReaction(
+        state: RuneBehaviorState,
+        nowMs: Long,
+    ): RuneBehaviorReaction? {
+        val reaction = state.reaction ?: return null
+        val safeNow = nowMs.coerceAtLeast(0L)
+        if (safeNow < reaction.startedAtMs || safeNow >= reaction.endsAtMs) return null
+        return reaction
+    }
+
+    fun displayedExpression(
+        state: RuneBehaviorState,
+        nowMs: Long,
+        baseExpression: RuneExpression = RuneExpression.Neutral,
+    ): RuneExpression =
+        activeReaction(state, nowMs)?.expression ?: baseExpression
+
+    fun cooldownRemainingMs(
+        state: RuneBehaviorState,
+        type: RuneBehaviorEventType,
+        nowMs: Long,
+        config: RuneBehaviorConfig = RuneBehaviorConfig.Default,
+    ): Long {
+        val lastAcceptedAtMs = state.lastAcceptedAtMsByType[type] ?: return 0L
+        val cooldownMs = config.timingFor(type).cooldownMs.coerceAtLeast(0L)
+        if (cooldownMs == 0L) return 0L
+        val safeNow = nowMs.coerceAtLeast(0L)
+        val nextAllowedAtMs = saturatingAdd(lastAcceptedAtMs, cooldownMs)
+        if (safeNow >= nextAllowedAtMs) return 0L
+        return nextAllowedAtMs - safeNow
+    }
+
+    private fun latestAcceptedAtMs(state: RuneBehaviorState): Long? {
+        val fromReaction = state.reaction?.startedAtMs
+        val fromCooldowns = state.lastAcceptedAtMsByType.values.maxOrNull()
+        return when {
+            fromReaction == null -> fromCooldowns
+            fromCooldowns == null -> fromReaction
+            else -> maxOf(fromReaction, fromCooldowns)
+        }
+    }
+
+    private fun rejected(
+        state: RuneBehaviorState,
+        reason: RuneBehaviorRejectionReason,
+    ): RuneBehaviorResult = RuneBehaviorResult(
+        state = state,
+        accepted = false,
+        rejectionReason = reason,
+    )
+
+    private fun saturatingAdd(value: Long, delta: Long): Long {
+        if (delta <= 0L) return value
+        if (value > Long.MAX_VALUE - delta) return Long.MAX_VALUE
+        return value + delta
+    }
+}
