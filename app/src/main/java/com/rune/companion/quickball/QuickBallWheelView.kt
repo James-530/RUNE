@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
@@ -17,8 +18,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import com.rune.companion.R
+import com.rune.companion.ui.character.RuneAnchors
+import com.rune.companion.ui.character.RuneCharacterLayerLayout
 import com.rune.companion.ui.character.RuneIdleMotion
+import com.rune.companion.ui.character.RuneProductionLayer
 import com.rune.companion.ui.character.RuneStageSpec
+import com.rune.companion.ui.character.expressionAlphaForBlink
 import kotlin.math.roundToInt
 
 class QuickBallWheelView(
@@ -107,7 +112,10 @@ class QuickBallWheelView(
         color = etherealLilac
     }
     private val characterRect = RectF()
+    private val hoverSourceRect = Rect()
+    private val characterAnchors = RuneAnchors()
 
+    private var productionLayers: QuickBallProductionLayers? = null
     private var characterFrames: List<Bitmap> = emptyList()
     private var fallbackCharacterBitmap: Bitmap? = null
     private var availableActions: Set<QuickBallAction> = QuickBallAction.wheelOrder.toSet()
@@ -136,7 +144,7 @@ class QuickBallWheelView(
     private var transitionProgress = 1f
     private var transitionOrbRelX = 0f
     private var transitionOrbRelY = 0f
-    private var characterIdleElapsedMs = 0L
+    private var characterIdleElapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS
 
     private var frameScheduled = false
     private var lastFrameTimeMs = 0L
@@ -150,6 +158,7 @@ class QuickBallWheelView(
     }
 
     fun setCharacter(character: QuickBallCharacter?) {
+        productionLayers = character?.production
         characterFrames = character?.frames.orEmpty()
         fallbackCharacterBitmap = character?.fallbackBitmap
         invalidate()
@@ -179,7 +188,7 @@ class QuickBallWheelView(
         gestureMode = QuickBallWheelGestureMode.NONE
         interactive = false
         revealed = true
-        characterIdleElapsedMs = 0L
+        characterIdleElapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS
         invalidate()
         scheduleFrame()
     }
@@ -500,7 +509,7 @@ class QuickBallWheelView(
                 transitionMode == TransitionMode.REVEAL && transitionProgress >= 1f -> {
                     transitionMode = TransitionMode.NONE
                     interactive = true
-                    characterIdleElapsedMs = 0L
+                    characterIdleElapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS
                     actions.onRevealFinished()
                     needsAnotherFrame = true
                 }
@@ -543,7 +552,11 @@ class QuickBallWheelView(
             attached = isAttachedToWindow,
         )
         if (characterAnimationActive) {
-            characterIdleElapsedMs += rawDeltaMs
+            characterIdleElapsedMs = QuickBallIdleAnimation.advanceElapsedMs(
+                elapsedMs = characterIdleElapsedMs,
+                deltaMs = rawDeltaMs,
+                active = true,
+            )
             needsAnotherFrame = true
             invalidate()
         }
@@ -694,6 +707,19 @@ class QuickBallWheelView(
         scale: Float,
     ) {
         val characterHeight = QuickBallWheelGeometry.CHARACTER_HEIGHT_DP * unit
+        val production = productionLayers
+        if (production != null) {
+            drawProductionCharacter(
+                canvas = canvas,
+                layers = production,
+                centerX = centerX,
+                centerY = centerY,
+                characterHeight = characterHeight,
+                alpha = alpha,
+                scale = scale,
+            )
+            return
+        }
         val frame = if (characterFrames.isNotEmpty()) {
             characterFrames[
                 QuickBallIdleAnimation.frameIndex(
@@ -748,6 +774,222 @@ class QuickBallWheelView(
             canvas.drawLine(-12f * unit, 0f, 12f * unit, 0f, placeholderPaint)
         }
         canvas.restore()
+    }
+
+    private fun drawProductionCharacter(
+        canvas: Canvas,
+        layers: QuickBallProductionLayers,
+        centerX: Float,
+        centerY: Float,
+        characterHeight: Float,
+        alpha: Float,
+        scale: Float,
+    ) {
+        val timeMs = characterIdleElapsedMs
+        val designScale = characterHeight / RuneStageSpec.BODY_HEIGHT
+        val animationActive = QuickBallIdleAnimation.shouldRun(
+            revealed = revealed,
+            interactive = interactive,
+            transitionInProgress = transitionMode != TransitionMode.NONE,
+            windowVisible = isAttachedToWindow && windowVisibility == VISIBLE && isShown,
+            attached = isAttachedToWindow,
+        )
+        val bob = if (animationActive) {
+            RuneCharacterLayerLayout.bobOffset(timeMs)
+        } else {
+            0f
+        }
+        val blink = RuneIdleMotion.blinkAmount(timeMs)
+        val glyphAlpha = RuneIdleMotion.pulseAlpha(timeMs)
+        val hoverFrameIndex = RuneIdleMotion.frameIndex(timeMs)
+        val order = RuneCharacterLayerLayout.productionDrawOrder
+
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.scale(scale, scale)
+        for (index in order.indices) {
+            when (order[index]) {
+                RuneProductionLayer.RING_VIOLET -> {
+                    val anchor = characterAnchors.ringCenter
+                    val bitmap = layers.ringViolet
+                    if (anchor != null && bitmap != null) {
+                        drawProductionLayer(
+                            canvas = canvas,
+                            bitmap = bitmap,
+                            offsetX = RuneCharacterLayerLayout.anchorOffsetX(anchor),
+                            offsetY = RuneCharacterLayerLayout.anchorOffsetY(anchor),
+                            designWidth = RuneStageSpec.RING_WIDTH,
+                            designHeight = RuneStageSpec.RING_HEIGHT,
+                            designScale = designScale,
+                            alpha = alpha,
+                        )
+                    }
+                }
+
+                RuneProductionLayer.RING_CYAN -> {
+                    val anchor = characterAnchors.ringCenter
+                    val bitmap = layers.ringCyan
+                    if (anchor != null && bitmap != null) {
+                        drawProductionLayer(
+                            canvas = canvas,
+                            bitmap = bitmap,
+                            offsetX = RuneCharacterLayerLayout.anchorOffsetX(anchor),
+                            offsetY = RuneCharacterLayerLayout.anchorOffsetY(anchor),
+                            designWidth = RuneStageSpec.RING_WIDTH,
+                            designHeight = RuneStageSpec.RING_HEIGHT,
+                            designScale = designScale,
+                            alpha = alpha,
+                        )
+                    }
+                }
+
+                RuneProductionLayer.BODY -> {
+                    drawProductionLayer(
+                        canvas = canvas,
+                        bitmap = layers.body,
+                        offsetX = 0f,
+                        offsetY = bob,
+                        designWidth = RuneStageSpec.BODY_WIDTH,
+                        designHeight = RuneStageSpec.BODY_HEIGHT,
+                        designScale = designScale,
+                        alpha = alpha,
+                    )
+                }
+
+                RuneProductionLayer.EXPRESSION -> {
+                    val anchor = characterAnchors.faceplate
+                    if (anchor != null) {
+                        val offsetX = RuneCharacterLayerLayout.anchorOffsetX(anchor)
+                        val offsetY = RuneCharacterLayerLayout.anchorOffsetY(anchor, bob)
+                        val neutralEyes = layers.neutralEyes
+                        val blinkEyes = layers.blinkEyes
+                        if (neutralEyes != null) {
+                            drawProductionLayer(
+                                canvas = canvas,
+                                bitmap = neutralEyes,
+                                offsetX = offsetX,
+                                offsetY = offsetY,
+                                designWidth = RuneStageSpec.EXPRESSION_WIDTH,
+                                designHeight = RuneStageSpec.EXPRESSION_HEIGHT,
+                                designScale = designScale,
+                                alpha = alpha * expressionAlphaForBlink(
+                                    blinkAmount = blink,
+                                    hasBlinkImage = blinkEyes != null,
+                                ),
+                            )
+                        }
+                        if (blinkEyes != null) {
+                            drawProductionLayer(
+                                canvas = canvas,
+                                bitmap = blinkEyes,
+                                offsetX = offsetX,
+                                offsetY = offsetY,
+                                designWidth = RuneStageSpec.EXPRESSION_WIDTH,
+                                designHeight = RuneStageSpec.EXPRESSION_HEIGHT,
+                                designScale = designScale,
+                                alpha = alpha * blink.coerceIn(0f, 1f),
+                            )
+                        }
+                    }
+                }
+
+                RuneProductionLayer.GLYPH_GLOW -> {
+                    val anchor = characterAnchors.chestGlyph
+                    val bitmap = layers.glyphGlow
+                    if (anchor != null && bitmap != null) {
+                        drawProductionLayer(
+                            canvas = canvas,
+                            bitmap = bitmap,
+                            offsetX = RuneCharacterLayerLayout.anchorOffsetX(anchor),
+                            offsetY = RuneCharacterLayerLayout.anchorOffsetY(anchor, bob),
+                            designWidth = RuneStageSpec.GLYPH_GLOW_SIZE,
+                            designHeight = RuneStageSpec.GLYPH_GLOW_SIZE,
+                            designScale = designScale,
+                            alpha = alpha * glyphAlpha,
+                        )
+                    }
+                }
+
+                RuneProductionLayer.HOVER_CORE -> {
+                    val anchor = characterAnchors.hoverCore
+                    val bitmap = layers.hoverStrip
+                    if (anchor != null && bitmap != null) {
+                        drawProductionHoverCore(
+                            canvas = canvas,
+                            bitmap = bitmap,
+                            offsetX = RuneCharacterLayerLayout.anchorOffsetX(anchor),
+                            offsetY = RuneCharacterLayerLayout.anchorOffsetY(anchor),
+                            designScale = designScale,
+                            alpha = alpha,
+                            frameIndex = hoverFrameIndex,
+                        )
+                    }
+                }
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun drawProductionLayer(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        offsetX: Float,
+        offsetY: Float,
+        designWidth: Float,
+        designHeight: Float,
+        designScale: Float,
+        alpha: Float,
+    ) {
+        val layerAlpha = alpha.coerceIn(0f, 1f)
+        if (layerAlpha <= 0f) return
+        setCharacterDestRect(offsetX, offsetY, designWidth, designHeight, designScale)
+        characterPaint.alpha = (layerAlpha * 255f).toInt().coerceIn(0, 255)
+        canvas.drawBitmap(bitmap, null, characterRect, characterPaint)
+    }
+
+    private fun drawProductionHoverCore(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        offsetX: Float,
+        offsetY: Float,
+        designScale: Float,
+        alpha: Float,
+        frameIndex: Int,
+    ) {
+        val layerAlpha = alpha.coerceIn(0f, 1f)
+        if (layerAlpha <= 0f) return
+        val frameWidth = bitmap.width / RuneStageSpec.HOVER_FRAME_COUNT
+        if (frameWidth <= 0) return
+        val frame = frameIndex.coerceIn(0, RuneStageSpec.HOVER_FRAME_COUNT - 1)
+        hoverSourceRect.set(frame * frameWidth, 0, (frame + 1) * frameWidth, bitmap.height)
+        setCharacterDestRect(
+            offsetX = offsetX,
+            offsetY = offsetY,
+            designWidth = RuneStageSpec.HOVER_FRAME_WIDTH,
+            designHeight = RuneStageSpec.HOVER_FRAME_HEIGHT,
+            designScale = designScale,
+        )
+        characterPaint.alpha = (layerAlpha * 255f).toInt().coerceIn(0, 255)
+        canvas.drawBitmap(bitmap, hoverSourceRect, characterRect, characterPaint)
+    }
+
+    private fun setCharacterDestRect(
+        offsetX: Float,
+        offsetY: Float,
+        designWidth: Float,
+        designHeight: Float,
+        designScale: Float,
+    ) {
+        val halfWidth = designWidth * designScale / 2f
+        val halfHeight = designHeight * designScale / 2f
+        val centerX = offsetX * designScale
+        val centerY = offsetY * designScale
+        characterRect.set(
+            centerX - halfWidth,
+            centerY - halfHeight,
+            centerX + halfWidth,
+            centerY + halfHeight,
+        )
     }
 
     private fun drawOrb(canvas: Canvas, centerX: Float, centerY: Float, alpha: Float) {

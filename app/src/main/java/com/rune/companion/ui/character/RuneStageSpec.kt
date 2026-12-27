@@ -162,17 +162,16 @@ object RuneAnchorValidation {
 }
 
 /**
- * Layer anchors for the approved artwork. All anchors stay unset until the
- * final transparent master is available, so no positions are guessed here.
+ * Layer anchors measured from the approved `rune_body_idle_master.png`.
  */
 data class RuneAnchors(
-    val faceplate: RuneAnchor? = null,
-    val chestGlyph: RuneAnchor? = null,
-    val leftHand: RuneAnchor? = null,
-    val rightHand: RuneAnchor? = null,
-    val headTop: RuneAnchor? = null,
-    val hoverCore: RuneAnchor? = null,
-    val ringCenter: RuneAnchor? = null,
+    val faceplate: RuneAnchor? = RuneAnchor(0.5007f, 0.1878f),
+    val chestGlyph: RuneAnchor? = RuneAnchor(0.5046f, 0.3300f),
+    val leftHand: RuneAnchor? = RuneAnchor(0.7051f, 0.5233f),
+    val rightHand: RuneAnchor? = RuneAnchor(0.2949f, 0.5233f),
+    val headTop: RuneAnchor? = RuneAnchor(0.5000f, 0.0389f),
+    val hoverCore: RuneAnchor? = RuneAnchor(0.5046f, 0.7794f),
+    val ringCenter: RuneAnchor? = RuneAnchor(0.5046f, 0.7794f),
 ) {
     companion object {
         val Unset = RuneAnchors()

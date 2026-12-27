@@ -21,11 +21,14 @@ fun RuneEnergyEffectLayer(
     )
 
     Canvas(modifier = modifier) {
-        val center = anchor?.toStagePoint() ?: return@Canvas
+        val timeMs = idleTimeMs.value
+        val center = anchor?.toStagePoint(
+            verticalOffset = RuneIdleMotion.bobOffset(timeMs),
+        ) ?: return@Canvas
         val image = (glyphGlow as? RuneAssetState.Ready)?.image
             ?.takeIf { RuneAssetValidation.isValidGlyphGlow(it.width, it.height) }
             ?: return@Canvas
-        val alpha = RuneIdleMotion.pulseAlpha(idleTimeMs.value)
+        val alpha = RuneIdleMotion.pulseAlpha(timeMs)
         drawRuneImage(
             image = image,
             center = center,

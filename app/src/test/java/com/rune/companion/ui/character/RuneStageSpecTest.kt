@@ -1,7 +1,8 @@
 package com.rune.companion.ui.character
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuneStageSpecTest {
@@ -25,15 +26,28 @@ class RuneStageSpecTest {
     }
 
     @Test
-    fun anchors_areUnsetByDefault() {
+    fun anchors_matchApprovedProductionMasterMeasurements() {
         val anchors = RuneAnchors()
-        assertNull(anchors.faceplate)
-        assertNull(anchors.chestGlyph)
-        assertNull(anchors.leftHand)
-        assertNull(anchors.rightHand)
-        assertNull(anchors.headTop)
-        assertNull(anchors.hoverCore)
-        assertNull(anchors.ringCenter)
+        assertApprovedAnchor(anchors.faceplate, 0.5007f, 0.1878f)
+        assertApprovedAnchor(anchors.chestGlyph, 0.5046f, 0.3300f)
+        assertApprovedAnchor(anchors.leftHand, 0.7051f, 0.5233f)
+        assertApprovedAnchor(anchors.rightHand, 0.2949f, 0.5233f)
+        assertApprovedAnchor(anchors.headTop, 0.5000f, 0.0389f)
+        assertApprovedAnchor(anchors.hoverCore, 0.5046f, 0.7794f)
+        assertApprovedAnchor(anchors.ringCenter, 0.5046f, 0.7794f)
+    }
+
+    @Test
+    fun anchors_unsetCompanionRemainsAvailable() {
+        assertEquals(RuneAnchors(), RuneAnchors.Unset)
+    }
+
+    private fun assertApprovedAnchor(anchor: RuneAnchor?, expectedX: Float, expectedY: Float) {
+        assertNotNull(anchor)
+        val actual = requireNotNull(anchor)
+        assertEquals(expectedX, actual.x, 0.0001f)
+        assertEquals(expectedY, actual.y, 0.0001f)
+        assertTrue(RuneAnchorValidation.isValid(actual))
     }
 
     @Test

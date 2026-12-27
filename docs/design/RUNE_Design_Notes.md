@@ -1,7 +1,7 @@
 # RUNE — Design Notes & Asset Status
 
-Last updated: 2026-12-25
-Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, temporary RUNE.png preview, Companion Echo Archive, Companion Bond System, Daily Companion Reminder, and Local Backup & Restore built and verified. No production-ready character assets exist yet.**
+Last updated: 2026-12-27
+Overall status: **Visual direction approved. Android foundation, character-rendering foundation, character-interaction foundation, temporary RUNE.png preview, Companion Echo Archive, Companion Bond System, Daily Companion Reminder, and Local Backup & Restore built and verified. The approved production idle layer set (body, seven eye overlays, glyph glow, six-frame hover core strip, violet and cyan rings) is integrated as PNG runtime assets under `app/src/main/assets/rune/`.**
 
 ---
 
@@ -15,7 +15,7 @@ Overall status: **Visual direction approved. Android foundation, character-rende
 | **Production-ready asset** | Clean layered export, transparent background, registered anchors, correct canvas size and format, verified against the visual direction. |
 | **Blocked / Not started** | No file exists. Nothing is assumed to be in progress. |
 
-**Production-ready assets currently in the project: none.**
+**Production-ready runtime assets currently integrated: 12** — `rune_body_idle`, seven `rune_eyes_*` overlays (including `blink`), `rune_glyph_glow`, `rune_hover_core_strip`, `rune_ring_violet`, and `rune_ring_cyan` (see §4 and §5).
 
 ---
 
@@ -85,53 +85,61 @@ Nothing below exists on disk unless a file path is listed.
 | Item | Target | Status | Notes |
 |---|---|---|---|
 | Approved visual direction | `docs/design/RUNE.png` | **Approved (draft)** | Target only; not shippable |
-| Stage 1 — `rune_body_idle_master.png` (full-body idle, transparent, blank faceplate, no FX) | 1024 × 1536 RGBA PNG master in `docs/design/source/` | **Blocked** | Image generation unavailable: OpenCode API balance empty; both the default model and a zero-cost alternative were rejected. No candidate output was produced. |
-| `rune_eyes_*` overlays (neutral, happy, curious, thinking, sleepy, surprised, blink) | 320 × 160 px each, registered to faceplate | **Not started** | Deferred until Stage 1 is approved. Do not generate yet. |
-| `rune_glyph_glow` | 256 × 256 px | **Not started** | Deferred |
-| `rune_hover_core_strip` (6 frames) | 1152 × 256 px strip | **Not started** | Deferred; do not generate animations yet |
-| `rune_ring_cyan`, `rune_ring_violet` | 768 × 256 px each | **Not started** | Deferred |
-| `rune_motes_atlas` | 512 × 512 px (4 × 4 grid of 128 px cells) | **Not started** | Deferred |
-| `rune_symbol_question`, `rune_symbol_sleep`, `rune_symbol_alert` | 160 × 160 px each | **Not started** | Deferred |
+| Stage 1 — `rune_body_idle_master.png` (full-body idle, transparent, blank faceplate, no FX) | 1024 × 1536 RGBA PNG master in `docs/design/source/` | **Approved & integrated (2026-12-27)** | Master `docs/design/source/rune_body_idle_master.png`, SHA-256 `EF176D591EA8FB757A7D5141E54F96D2F8CBDCE19B87A11206573BA132B364F3`; byte-identical runtime copy `app/src/main/assets/rune/character/rune_body_idle.png` |
+| `rune_eyes_*` overlays (neutral, happy, curious, thinking, sleepy, surprised, blink) | 320 × 160 px each, registered to faceplate | **Approved & integrated (2026-12-27)** | Masters under `docs/design/source/expressions/`; byte-identical runtime copies under `app/src/main/assets/rune/expressions/` |
+| `rune_glyph_glow` | 256 × 256 px | **Approved & integrated (2026-12-27)** | Master `docs/design/source/effects/rune_glyph_glow.png`; runtime copy `app/src/main/assets/rune/effects/rune_glyph_glow.png` |
+| `rune_hover_core_strip` (6 frames) | 1152 × 256 px strip | **Approved & integrated (2026-12-27)** | Master `docs/design/source/rune_hover_core_strip_master.png`; runtime copy `app/src/main/assets/rune/animations/rune_hover_core_strip.png` |
+| `rune_ring_cyan`, `rune_ring_violet` | 768 × 256 px each | **Approved & integrated (2026-12-27)** | Masters `docs/design/source/rune_ring_{cyan,violet}_master.png`; runtime copies `app/src/main/assets/rune/effects/rune_ring_{cyan,violet}.png` |
+| `rune_motes_atlas` | 512 × 512 px (4 × 4 grid of 128 px cells) | **Not started** | Reserved; particle rendering deferred until artwork is approved |
+| `rune_symbol_question`, `rune_symbol_sleep`, `rune_symbol_alert` | 160 × 160 px each | **Not started** | Reserved |
 | `rune_spark_gold` | 128 × 128 px | **Not started** | Rare/special moments only |
 | Action poses (music, meditate, holo-panel, rising) and their FX | 1024 × 1536 px each | **Not started** | Deferred |
 | Outfits and accessories | Registered overlay layers | **Not started** | Deferred |
-| Artwork runtime exports | `app/src/main/assets/rune/<folder>/rune_*.webp` | **Not started** | Folders exist and are empty (only `.gitkeep` + README); no artwork packaged |
+| Artwork runtime exports | `app/src/main/assets/rune/<folder>/rune_*.png` | **Integrated (2026-12-27)** | 12 approved PNGs copied byte-for-byte from `docs/design/source/`; draft idle frames, preview, and `.gitkeep` markers retained |
 | Android project foundation | Single `:app` Compose module, package `com.rune.companion` | **Built (2026-12-23)** | Debug APK builds; minimal dark foundation screen only |
-| Android character rendering | Compose layered-2D stage (`ui/character/`) | **Foundation built (2026-12-23)** | Asset loader with cache, body/expression/hover/energy layers, idle bob + blink gated by asset presence, visibility and lifecycle; anchors unset; no artwork present |
+| Android character rendering | Compose layered-2D stage (`ui/character/`) | **Production idle layers integrated (2026-12-27)** | Asset loader with cache, production/staged fallback resolver, body/expression/hover/energy layers, idle bob + blink gated by asset presence, visibility and lifecycle; measured anchors configured; eyes and glyph glow follow the shared body bob |
 | Android character interaction | Pure interaction engine + stage tap handling (`ui/character/RuneInteraction.kt`, `RuneCharacterStage.kt`) | **Foundation built (2026-12-23)** | Temporary Happy tap reaction with 800 ms cooldown and 1.8 s duration on the existing active idle clock; shared stage-fit/body hit-test geometry; accessible interaction action; Neutral fallback for missing expression art; no persistence, artwork, or extra effects added |
 | Android Companion Echo Archive | Read-only Collection archive (`collection/`, `ui/collection/RuneCollectionScreen.kt`) | **Built (2026-12-23)** | Claimed quest rewards grouped by date newest first with quest title, XP, claim time, total Echo/day summary, unknown-quest fallback, lazy list, lifecycle refresh; reads existing quest ledger only, no new persistence or rewards |
 | Android Companion Bond | Persistent relationship progression (`bond/`, `ui/home/RuneBondCard.kt`) | **Built (2026-12-24)** | Separate from XP/levels/Achievements; gains from accepted interactions (capped 5/day), unique claims (+2), and later-day returns (+2; first visit is baseline); five levels, dismissible milestone banner, Home overlay card, local `rune_bond_state`; no artwork or rewards |
 | Android Daily Companion Reminder | Opt-in local daily reminder (`reminder/`, Settings section) | **Built (2026-12-24)** | Off by default at 08:00 local; settings in `rune_reminder_settings`; inexact Doze-friendly one-shot `AlarmManager` chain; separate notification channel; boot/time/timezone/package reschedule; native time picker and permission warnings; no artwork or new dependencies |
 | Android Local Backup & Restore | Offline JSON export/import for all six SharedPreferences stores (`backup/`, Settings section) | **Built (2026-12-24)** | Versioned `rune-backup` JSON v1 via SAF; strict pure-Kotlin JSON parser/validator; 2 MiB limit; duplicate-key/claim rejection; summary + explicit confirmation; durable temp/sync/atomic-rename recovery journal; six-store commit apply, verify, rollback; `RuneApplication` startup recovery blocking inconsistent use; platform backup/device transfer disabled; no database, cloud, artwork, or new dependencies |
 
-**To unblock Stage 1:** add balance/credits to the OpenCode account or provide a usable image model, or supply the idle-body master directly. Then generate/validate only the full-body idle character and wait for approval before any other asset.
+**Next asset work:** reserved assets (symbols, motes atlas, gold spark, action poses, outfits, accessories) and any future ring scale/alpha/rotation animation remain unimplemented. Wait for explicit approval before generating or adding any further artwork or features.
 
 ---
 
-## 5. Approved asset plan (pending production)
+## 5. Integrated production asset plan
 
-### Layer stack, back to front
-1. `rune_ring_violet` — scale, alpha, slow rotation
-2. `rune_ring_cyan` — scale, alpha
-3. `rune_body_idle` — gentle bob and small tilt
-4. `rune_eyes_<expression>` — crossfade, registered to faceplate
-5. `rune_glyph_glow` — chest glyph pulse, registered
-6. `rune_symbol_<kind>` — pop/fade near head (`?`, `z`, `!`)
-7. `rune_hover_core_strip` — frame-by-frame loop under feet
-8. Motes — procedural particles from atlas, behind and in front of body
+### Layer stack, back to front (as implemented)
+1. `rune_ring_violet` — static RGBA layer at the hover base; drawn behind the body; fixed during body bob. Future scale/alpha/rotation animation is deferred.
+2. `rune_ring_cyan` — static RGBA layer at the hover base; drawn above violet and behind the body; fixed during body bob. Future scale/alpha animation is deferred.
+3. `rune_body_idle` — production master with shared vertical sinusoidal bob (±10 design units, 3600 ms period); small tilt is not implemented.
+4. `rune_eyes_<expression>` / `rune_eyes_blink` — registered to the faceplate, crossfade and blink; follows the shared body bob.
+5. `rune_glyph_glow` — chest glyph pulse (0.65–1.00 alpha, 2400 ms period); registered to the static emblem; follows the shared body bob.
+6. `rune_symbol_<kind>` — reserved; pop/fade near head (`?`, `z`, `!`), not drawn.
+7. `rune_hover_core_strip` — 6 frames of 192 × 256, 120 ms per frame (720 ms loop), fixed at the hover base during body bob.
+8. Motes — procedural particles from atlas, behind and in front of body; deferred.
 
-### Formats & canvas sizes
-| Asset | Canvas | Format |
-|---|---|---|
-| `rune_body_idle` master | 1024 × 1536 RGBA | PNG master; WebP lossy q90 with alpha for app |
-| `rune_eyes_*` (6 + blink) | 320 × 160 | PNG master; WebP lossless |
-| `rune_glyph_glow` | 256 × 256 | PNG master; WebP lossless |
-| `rune_hover_core_strip` | 1152 × 256 (6 frames of 192 × 256) | PNG master; WebP with alpha |
-| `rune_ring_cyan`, `rune_ring_violet` | 768 × 256 each | PNG master; WebP lossless |
-| `rune_motes_atlas` | 512 × 512 (4 × 4 cells of 128 × 128) | PNG master; WebP lossless |
-| `rune_symbol_*` | 160 × 160 each | PNG master; WebP lossless |
-| `rune_spark_gold` | 128 × 128 | PNG master; WebP lossless |
-| Action poses (later) | 1024 × 1536 each | PNG master; WebP lossy with alpha |
+### Bob policy (approved)
+The production body applies the shared vertical bob offset (`RuneIdleMotion.bobOffset`, ±10 design units over 3600 ms). Eye overlays (`RuneExpressionLayer`) and chest glyph glow (`RuneEnergyEffectLayer`) apply the exact same offset to their anchor positions so they stay registered to the body throughout the cycle. Hover core and both hover rings remain fixed at the hover base and do not follow the bob. The same bob math is shared through `RuneAnchor.toStagePoint(verticalOffset)`.
+
+### Formats, canvas sizes, and runtime paths
+Runtime artwork is shipped as **PNG** copies byte-identical to the approved PNG masters (WebP conversion was not used). The loader still tries `.png` first and then `.webp`; only one format exists per base path.
+
+| Asset | Canvas | Runtime path under `app/src/main/assets/` | Status |
+|---|---|---|---|
+| `rune_body_idle` | 1024 × 1536 RGBA | `rune/character/rune_body_idle.png` | Integrated |
+| `rune_eyes_neutral`, `_happy`, `_curious`, `_thinking`, `_sleepy`, `_surprised`, `_blink` | 320 × 160 RGBA each | `rune/expressions/rune_eyes_<name>.png` | Integrated |
+| `rune_glyph_glow` | 256 × 256 RGBA | `rune/effects/rune_glyph_glow.png` | Integrated |
+| `rune_hover_core_strip` | 1152 × 256 (6 frames of 192 × 256) RGBA | `rune/animations/rune_hover_core_strip.png` | Integrated |
+| `rune_ring_violet`, `rune_ring_cyan` | 768 × 256 RGBA each | `rune/effects/rune_ring_{violet,cyan}.png` | Integrated |
+| `rune_motes_atlas` | 512 × 512 (4 × 4 cells of 128 × 128) | `rune/effects/rune_motes_atlas.png` | Reserved; not present |
+| `rune_symbol_*` | 160 × 160 each | `rune/expressions/rune_symbol_*.png` | Reserved; not present |
+| `rune_spark_gold` | 128 × 128 | `rune/effects/rune_spark_gold.png` | Reserved; not present |
+| Action poses (later) | 1024 × 1536 each | `rune/character/rune_pose_<name>.png` | Future stage |
+| Outfits and accessories (later) | 1024 × 1536 | `rune/outfits/...`, `rune/accessories/...` | Future stage |
+
+All integrated runtime files are 8-bit RGBA PNGs with transparent backgrounds and SHA-256 hashes identical to their `docs/design/source/` masters. The source masters stay in `docs/design/source/` and are never packaged.
 
 ### Stage 1 idle-body definition of done
 - 1024 × 1536 RGBA PNG, true transparent background, clean anti-aliased edges with no backdrop fringe.
@@ -144,36 +152,45 @@ Nothing below exists on disk unless a file path is listed.
 ### Design-space stage and anchors
 - Body design space: 512 × 768 units, exported at 2× (1024 × 1536 px).
 - Compose stage: 768 × 900 design units so rings and particles are never clipped.
-- Anchor points (faceplate, chest glyph, hands, head top, hover core, ring center) are **TBD** and will be locked from the approved Stage 1 master into `RuneAnchors`; they are not estimated from the reference because master framing may differ slightly.
+- Anchors are measured from the approved `rune_body_idle_master.png` (and the approved hover-base composite for hover FX) and configured in `RuneAnchors` in `RuneStageSpec.kt`. `RuneAnchors.Unset` now equals the configured defaults:
 
-### Folder layout (runtime folders created 2026-12-23; artwork pending)
-Android `res/` folders cannot be nested, so the organized runtime artwork lives under `app/src/main/assets/rune/` and will be loaded from there when character rendering is approved.
+| Anchor | Normalized (x, y) | Stage position | Master pixel |
+|---|---|---|---|
+| `faceplate` | `(0.5007, 0.1878)` | `(384.5376, 169.02)` | `(513.0752, 290.04)` |
+| `chestGlyph` | `(0.5046, 0.3300)` | `(387.5328, 297.0)` | `(519.0656, 546.0)` |
+| `leftHand` | `(0.7051, 0.5233)` | `(541.5168, 470.97)` | `(827.0336, 893.94)` |
+| `rightHand` | `(0.2949, 0.5233)` | `(226.4832, 470.97)` | `(196.9664, 893.94)` |
+| `headTop` | `(0.5000, 0.0389)` | `(384.0, 35.01)` | `(512.0, 22.02)` |
+| `hoverCore` | `(0.5046, 0.7794)` | `(387.5328, 701.46)` | `(519.0656, 1354.92)` |
+| `ringCenter` | `(0.5046, 0.7794)` | `(387.5328, 701.46)` | `(519.0656, 1354.92)` |
+
+### Folder layout (current)
+Android `res/` folders cannot be nested, so the organized runtime artwork lives under `app/src/main/assets/rune/` and is loaded from there.
 
 ```
 docs/design/
 ├─ RUNE.png                              (reference, untouched)
 ├─ RUNE_ Mystic Cyber Companion.png      (reference, untouched)
 ├─ RUNE_Design_Notes.md                  (this file)
-└─ source/                               (not created yet; production masters, not packaged)
+└─ source/                               (approved production masters, not packaged)
    ├─ rune_body_idle_master.png
-   ├─ rune_eyes_*_master.png
-   ├─ rune_glyph_glow_master.png
+   ├─ rune_body_reference.webp           (reference only; PNG-encoded container)
    ├─ rune_hover_core_strip_master.png
-   ├─ rune_ring_*_master.png
-   ├─ rune_motes_atlas_master.png
-   └─ rune_symbol_*_master.png
+   ├─ rune_ring_violet_master.png
+   ├─ rune_ring_cyan_master.png
+   ├─ expressions/                       rune_eyes_{neutral,happy,curious,thinking,sleepy,surprised,blink}.png
+   └─ effects/                           rune_glyph_glow.png
 
-app/src/main/assets/rune/                (created; no artwork yet)
+app/src/main/assets/rune/
 ├─ README.md
-├─ character/                            rune_body_idle.webp, rune_pose_*.webp (planned)
-├─ expressions/                          rune_eyes_*.webp, rune_symbol_*.webp (planned)
-├─ animations/                           rune_hover_core_strip.webp, animation loops (planned)
-├─ effects/                              rune_ring_*.webp, rune_motes_atlas.webp, rune_glyph_glow.webp, rune_spark_gold.webp (planned)
-├─ outfits/                              future clothing layers (planned)
-└─ accessories/                          future head/back/hand accessories (planned)
+├─ character/                            rune_body_idle.png (production)
+├─ expressions/                          rune_eyes_*.png (7 production overlays)
+├─ animations/                           rune_hover_core_strip.png (production); rune_idle/idle_01..06.png (draft fallback, unchanged)
+├─ effects/                              rune_glyph_glow.png, rune_ring_violet.png, rune_ring_cyan.png (production)
+├─ preview/                              rune_reference_preview.png (temporary fallback, unchanged)
+├─ outfits/                              reserved for future approved layers (`.gitkeep` only)
+└─ accessories/                          reserved for future approved layers (`.gitkeep` only)
 ```
-
-Each empty artwork folder contains only a `.gitkeep` marker.
 
 ### Future clothing and accessory layers
 - Drawn over the body in slot order: back accessory → body → outfit → chest glyph/glow → eyes → head/face accessory → FX.
@@ -197,8 +214,8 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 | Gradle JDK / bytecode | Temurin 21.0.13.1 / Java and Kotlin target 17 |
 | Package / app label | `com.rune.companion` / RUNE |
 | Dependencies | core-ktx 1.20.0, lifecycle-runtime-ktx 2.11.1, activity-compose 1.13.1, Compose UI/graphics/tooling-preview, Material3, plus JUnit/AndroidX test basics. No Room, DataStore, Hilt, Navigation, Coil, or Lottie/Rive yet. |
-| Current UI | `RuneHomeScreen` hosts `RuneCharacterStage` with the six-frame production idle animation when available, otherwise the production body asset or the temporary `RUNE.png` preview, and overlays the compact Bond card; if none is available it keeps the dark Mystic Cyber foundation screen and status text |
-| Runtime artwork folders | `app/src/main/assets/rune/animations/rune_idle/` holds the six supplied idle frames; other runtime artwork folders are empty apart from `.gitkeep`, and `rune/preview/` contains only the temporary reference preview |
+| Current UI | `RuneHomeScreen` hosts `RuneCharacterStage`; with the approved production body present it renders the `PRODUCTION_LAYERED` idle stack (rings, body, expressions/blink, glyph glow, hover core), while the six-frame draft idle and temporary `RUNE.png` preview remain fallbacks; it overlays the compact Bond card, and keeps the dark Mystic Cyber foundation screen and status text if no character is available |
+| Runtime artwork folders | `app/src/main/assets/rune/` holds the 12 approved production PNGs (`character/`, `expressions/`, `animations/`, `effects/`), the unchanged six draft idle frames under `animations/rune_idle/`, the temporary preview under `preview/`, and `.gitkeep` markers in reserved folders |
 | Launcher icon | Simple geometric placeholder adaptive icon; final branding comes later |
 
 **compileSdk note:** Compose 1.13.1 AAR metadata requires `minCompileSdk=37` with `minCompileMinorSdk=1` (API 37.1+). Android SDK Platform 37.2 was installed additively via the official Android CLI (`platforms/android-37.2`); existing SDK platforms were not modified. `targetSdk` remains 37.
@@ -214,17 +231,32 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 |---|---|
 | Package | `com.rune.companion.ui.character` — no new dependencies |
 | Asset loader | `RuneAssetLoader.kt` decodes transparent artwork from `assets/rune/...` off the main thread into `ImageBitmap`; tries `.png` then `.webp`; process-wide `RuneAssetCache` avoids repeated loads/decodes during recomposition, including a cached six-frame idle animation; missing files resolve to `Missing` |
-| Stage | `RuneCharacterStage.kt` — design-space 768 × 900 stage, uniformly scaled and centered; layer order: hover rings → body/idle frames → expressions → chest glyph glow → hover core |
-| Layers | `RuneBodyLayer` (full-canvas idle frames with uniform aspect fit, fallback body, vertical bob), `RuneExpressionLayer` (eyes overlay + blink crossfade), `RuneHoverEffectLayer` (rings + 6-frame hover strip), `RuneEnergyEffectLayer` (glyph glow pulse; motes/particles deferred until artwork exists) |
-| Idle clock | `RuneIdleClock.kt` — one `withFrameNanos` loop; runs only while the loaded character is on the stage, `isVisible` is true, and the lifecycle is `RESUMED`; time freezes on pause and resumes without jumping; idle frames advance at 180 ms each (1.08 s loop) and loop from frame 6 back to frame 1, combined with a 3.6 s sinusoidal ease-in-out vertical float |
-| Anchors | `RuneAnchors` in `RuneStageSpec.kt` — configurable normalized stage coordinates, all `null` by default; layers skip when their anchor is unset; no guessed positions |
-| Missing artwork | `RuneHomeScreen` prefers the production idle animation, falls back to the production body asset, then the temporary `RUNE.png` preview when enabled, and keeps the existing foundation title, tagline, divider and status message when none is loaded; no placeholder art or silhouette is drawn |
-| Artwork | Six supplied 512 × 512 RGBA idle frames (transparent, consistently aligned) are present under `animations/rune_idle/`; other production artwork folders remain empty apart from `.gitkeep` and the temporary `preview/rune_reference_preview.png` copy |
+| Stage | `RuneCharacterStage.kt` — design-space 768 × 900 stage, uniformly scaled and centered; production layer order back to front: cosmetic effect → hover rings (violet, then cyan) → body → outfit → head accessory → eyes → chest glyph glow → hover core |
+| Layers | `RuneBodyLayer` (production body or full-canvas draft frames with uniform aspect fit, vertical bob), `RuneExpressionLayer` (eyes overlay + blink crossfade, follows body bob), `RuneHoverEffectLayer` / `RuneHoverCoreLayer` (static rings + 6-frame hover strip fixed at hover base), `RuneEnergyEffectLayer` (glyph glow pulse follows body bob; motes/particles deferred until artwork exists) |
+| Idle clock | `RuneIdleClock.kt` — one `withFrameNanos` loop; runs only while the loaded character is on the stage, `isVisible` is true, and the lifecycle is `RESUMED`; time freezes on pause and resumes without jumping; production/draft character bob is a 3.6 s sinusoidal ease-in-out vertical float of ±10 design units; draft idle frames advance at 180 ms each (1.08 s loop) |
+| Anchors | `RuneAnchors` in `RuneStageSpec.kt` — measured normalized stage coordinates configured by default (see §5 table); layers still skip safely if an anchor is explicitly set to `null` |
+| Missing artwork | `RuneCharacterAssetResolver` selects `PRODUCTION_LAYERED` when a valid 1024 × 1536 production body is loaded; otherwise it falls back to the six draft idle frames (`DRAFT_FALLBACK`), then the temporary `RUNE.png` preview (`PREVIEW_FALLBACK`) when enabled, and keeps the foundation content when none is loaded; no placeholder art or silhouette is drawn. Non-body production FX missing/invalid are skipped individually without breaking the layered stage |
+| Artwork | 12 approved production PNGs integrated byte-for-byte: body (1024 × 1536), 7 expressions (320 × 160), glyph glow (256 × 256), hover core strip (1152 × 256), violet and cyan rings (768 × 256 each). The six supplied 512 × 512 RGBA draft idle frames remain under `animations/rune_idle/`, and the temporary `preview/rune_reference_preview.png` copy remains as fallback |
 
 **Stage 1 foundation verification (2026-12-23, no emulator used):**
 - `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL.
 - Unit tests: existing test plus new `RuneIdleMotionTest` and `RuneStageSpecTest` passed; instrumented-test APK compiled only (not executed).
 - Reference image SHA-256 values re-checked and unchanged.
+
+### Production idle asset integration (2026-12-27)
+
+- **Bob alignment fix:** `RuneAnchor.toStagePoint(verticalOffset)` in `RuneDraw.kt` accepts the shared vertical offset. `RuneExpressionLayer` (faceplate/eyes) and `RuneEnergyEffectLayer` (chest glyph glow) pass `RuneIdleMotion.bobOffset(timeMs)` so both follow the production body's exact ±10 design-unit vertical bob over the 3600 ms sinusoidal cycle. Body bob timing/amplitude are unchanged. Hover core and both rings remain fixed at the hover base. Added `RuneBodyLayoutTest` checks that eye and glyph centers track the body's production placement at minimum (900 ms), midpoint (1800 ms), and maximum (2700 ms) bob offsets.
+- **Runtime assets:** all 12 approved master PNGs were copied byte-for-byte to the exact `RuneAssetPaths` locations listed in §5 with no artwork edits or WebP conversion. Each runtime file is a valid 8-bit RGBA PNG with the approved canvas dimensions and a SHA-256 identical to its source master.
+- **Loader/validator compatibility:** no loader, resolver, or validator changes were needed. `RuneAssetPaths` already covers the body, all 7 expressions + blink, glyph glow, hover core strip, and both rings. A valid 1024 × 1536 body selects `PRODUCTION_LAYERED`; each overlay is dimension-validated and skipped safely if missing or invalid. Decoded production cache footprint is ~10.24 MiB if all 12 are loaded, within the 32 MiB cache budget.
+- **Paths, dimensions, timings:**
+  - Body: `rune/character/rune_body_idle.png`, 1024 × 1536, static master + 3600 ms sinusoidal ±10 design-unit bob.
+  - Eyes: `rune/expressions/rune_eyes_{neutral,happy,curious,thinking,sleepy,surprised,blink}.png`, 320 × 160 each; blink every 4200 ms for 140 ms; expressions follow body bob.
+  - Glyph glow: `rune/effects/rune_glyph_glow.png`, 256 × 256; alpha pulse 0.65–1.00 over 2400 ms; follows body bob.
+  - Hover core strip: `rune/animations/rune_hover_core_strip.png`, 1152 × 256 = 6 frames of 192 × 256; 120 ms per frame (720 ms loop); fixed at hover base.
+  - Rings: `rune/effects/rune_ring_violet.png` and `rune/effects/rune_ring_cyan.png`, 768 × 256 each; static; violet behind cyan; fixed at hover base.
+- **Preserved behavior:** all six draft idle frames under `assets/rune/animations/rune_idle/`, the temporary preview, fallback rendering modes, and the Quick Ball loader/assets/behavior are unchanged. Quick Ball continues to prefer its six draft idle frames over the production body.
+- **Not implemented / manual checks:** ring scale/alpha/rotation animation, tilt, motes, symbols, and gold spark remain deferred. On-device visual alignment, blink, hover loop, ring layering, and device-width rendering checks have not been performed; automated JVM/build validation only.
+- **Verification (2026-12-27):** `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --console=plain` → BUILD SUCCESSFUL; **460 JVM tests across 43 suites passed (0 failed/errors/skipped)**; debug APK 19,396,150 bytes with all 12 production PNGs packaged; instrumentation APK compiled only (1,123,190 bytes); all 12 runtime hashes match their source masters and reference/image source hashes remained unchanged.
 
 ### Temporary RUNE.png preview (2026-12-23)
 
@@ -284,7 +316,7 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - Do not overwrite or edit either reference image.
 - Do not crop the character from its background or use reference crops as production artwork.
 - Do not generate expressions, animation frames, or FX until the current stage is approved.
-- Android character rendering foundation exists; do not generate or add character artwork, anchors, or additional features until explicitly approved.
+- The approved production idle layer set is integrated; do not generate or add further character artwork (symbols, motes, gold spark, poses, outfits, accessories) or additional features until explicitly approved.
 - Rendering approach is fixed as layered 2D raster art in Jetpack Compose: no 3D engine, no Lottie/Rive, no extra dependencies. The approved exception is the Quick Ball overlay, which uses classic Android Views/Canvas because it is hosted in `WindowManager`.
 - FX are tuned for dark navy/indigo surfaces; the character stage must not be placed on white.
 - Wait for explicit approval between asset stages.
@@ -309,3 +341,4 @@ Each empty artwork folder contains only a `.gitkeep` marker.
 - **2026-12-25** - Quick Ball minimize changed to a double tap on the closed orb after swipe minimize failed to trigger: added `QuickBallOrbTapRules` (double-tap timeout and slop, delayed single tap so the second tap cancels it) and kept edge-tab minimize/restore (tap or edge-away swipe via `QuickBallEdgeSwipeRecognizer`); dragging still moves/docks and protects taps, and the opened wheel keeps rotation/menu-drag/close behavior. Removed obsolete swipe-threshold minimize tests and added double-tap timing/slop plus edge-tab placement/restore regression tests. Required Gradle build/test command passed with 229 JVM tests (20 suites, 0 failed/skipped); debug APK 17,560,948 bytes; instrumentation compiled only; reference hashes unchanged. Physical Xiaomi 11T probe remained blocked from full gesture execution by MIUI input-injection restrictions; no physical double-tap verification claimed.
 - **2026-12-25** — First production idle animation implemented: inspected all six supplied 512 × 512 RGBA frames in `assets/rune/animations/rune_idle/` (transparent, consistently aligned, unchanged), added cached six-frame loading and `RuneIdleAnimationState`, wired Home to prefer the animation over the body/preview fallback, and added `RuneIdleMotion.idleFrameIndex` (180 ms per frame, loops 6 → 1) on the existing visible/resumed idle clock. `RuneBodyLayer` draws full-canvas frames with uniform aspect fit inside the existing body slot and keeps the temporary preview fallback. Added frame-path, timing, sequencing, and looping tests; no new dependencies, expressions, effects, outfits, or unrelated features. Required Gradle build/test command passed with **231 JVM tests (20 suites, 0 failed/skipped)**; debug APK 17,560,948 bytes; instrumentation APK compiled only (1,123,190 bytes); reference image hashes unchanged. Automated verification only; physical-device animation testing not performed.
 - **2026-12-25** — Idle animation smoothness and expanded Quick Ball animation upgrade: evaluated the six-frame cycle (frames already contain ~20 px of vertical motion; 83 ms/frame would create a ~2 Hz bounce) and kept the original **180 ms/frame (5.6 FPS, 1.08 s cycle)** paired with the existing **3.6 s sinusoidal ease-in-out float (10 design-unit amplitude)** (120 ms/frame was tried briefly and reverted as too fast). Shared `RuneIdleMotion.shouldAnimate` and `QuickBallIdleAnimation` gate Home and Quick Ball animation to visible/resumed/present and expanded/interactive/visible/attached states; hidden Quick Ball windows freeze elapsed time without jumping. Quick Ball reuses the same frames, timing, and float, caches sampled bitmaps once per service, recycles them on release, keeps the minimized orb static, and stops its frame loop on collapse/hide/detach. Home and Quick Ball each keep cached frames and allocate no bitmaps per frame. Added/updated timing, looping, fallback-count, visibility/lifecycle gate, eased-bob continuity, and Quick Ball state-transition tests. Required Gradle build/test command passed with **239 JVM tests (21 suites, 0 failed/skipped)**; debug APK 17,560,948 bytes; instrumentation APK compiled only (1,123,190 bytes); supplied frame and reference image hashes unchanged. Automated verification only; no physical-device animation testing performed.
+- **2026-12-27** — Stage 14.8 production idle asset integration: eyes and chest glyph glow now follow the body's shared ±10 design-unit / 3600 ms vertical bob via `RuneAnchor.toStagePoint(verticalOffset)`; hover core and rings remain fixed at hover base. All 12 approved master PNGs copied byte-for-byte to their runtime paths under `app/src/main/assets/rune/` (no artwork edits, no WebP conversion); runtime README, design notes, and asset spec updated. Existing loader/validators/RuneAnchors cover the production set without code changes; `PRODUCTION_LAYERED` activates automatically with a valid body; draft/preview fallback and Quick Ball assets/behavior preserved. Added bob-alignment tests at minimum, midpoint, and maximum offsets; no new dependencies or unrelated changes. `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --console=plain` → BUILD SUCCESSFUL with **460 JVM tests across 43 suites passed (0 failed/errors/skipped)**; all 12 runtime hashes verified against their masters and packaged in the debug APK. Automated verification only; on-device visual checks pending.

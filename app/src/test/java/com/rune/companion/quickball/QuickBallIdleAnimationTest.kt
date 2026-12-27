@@ -60,4 +60,25 @@ class QuickBallIdleAnimationTest {
         assertEquals(0, QuickBallIdleAnimation.frameIndex(10_000L, frameCount = 1))
         assertEquals(0, QuickBallIdleAnimation.frameIndex(10_000L, frameCount = 0))
     }
+
+    @Test
+    fun elapsedTime_startsAtZeroAndAdvancesOnlyWhileRunning() {
+        assertEquals(0L, QuickBallIdleAnimation.START_ELAPSED_MS)
+        assertEquals(
+            16L,
+            QuickBallIdleAnimation.advanceElapsedMs(
+                elapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS,
+                deltaMs = 16L,
+                active = true,
+            ),
+        )
+        assertEquals(
+            16L,
+            QuickBallIdleAnimation.advanceElapsedMs(elapsedMs = 16L, deltaMs = 250L, active = false),
+        )
+        assertEquals(
+            266L,
+            QuickBallIdleAnimation.advanceElapsedMs(elapsedMs = 16L, deltaMs = 250L, active = true),
+        )
+    }
 }

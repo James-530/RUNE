@@ -1,6 +1,6 @@
 # RUNE — Character Asset Specification
 
-Status: **Production specification only — no production artwork exists yet.**
+Status: **Production idle layer set integrated (2026-12-27) — 12 approved PNG runtime assets are present under `app/src/main/assets/rune/` and wired into the layered stage. Reserved assets (symbols, motes atlas, gold spark, poses, outfits, accessories) remain not started.**
 Applies to: Stage 1 character artwork and its registration with the Android rendering foundation.
 
 Related documents:
@@ -89,12 +89,12 @@ These components are authored and exported as independent layers. Each layer has
 
 | Asset | Purpose / content | Master canvas | Runtime path (under `app/src/main/assets/`) | Loader status |
 |---|---|---|---|---|
-| Body idle | Full-body idle RUNE, blank faceplate, static glyph, no FX | 1024 × 1536 | `rune/character/rune_body_idle.png` (or `.webp`) | **Wired** — `RuneAssetPaths.BODY_IDLE` |
-| Eyes overlays | 6 expressions + blink, eyes only | 320 × 160 each | `rune/expressions/rune_eyes_<name>.png` (or `.webp`) | **Wired** — `RuneAssetPaths.expression(...)` and `RuneAssetPaths.EYES_BLINK` |
-| Chest glyph glow | Animated cyan bloom pulse over the chest glyph | 256 × 256 | `rune/effects/rune_glyph_glow.png` (or `.webp`) | **Wired** — `RuneAssetPaths.GLYPH_GLOW` |
-| Hover core strip | 6-frame cyan thruster plume under/between feet | 1152 × 256 (6 × 192 × 256) | `rune/animations/rune_hover_core_strip.png` (or `.webp`) | **Wired** — `RuneAssetPaths.HOVER_CORE_STRIP` |
-| Violet hover ring | Outer violet elliptical ripple ring | 768 × 256 | `rune/effects/rune_ring_violet.png` (or `.webp`) | **Wired** — `RuneAssetPaths.RING_VIOLET` |
-| Cyan hover ring | Inner cyan elliptical ripple ring | 768 × 256 | `rune/effects/rune_ring_cyan.png` (or `.webp`) | **Wired** — `RuneAssetPaths.RING_CYAN` |
+| Body idle | Full-body idle RUNE, blank faceplate, static glyph, no FX | 1024 × 1536 | `rune/character/rune_body_idle.png` | **Wired & integrated** — `RuneAssetPaths.BODY_IDLE` |
+| Eyes overlays | 6 expressions + blink, eyes only | 320 × 160 each | `rune/expressions/rune_eyes_<name>.png` | **Wired & integrated** — `RuneAssetPaths.expression(...)` and `RuneAssetPaths.EYES_BLINK` |
+| Chest glyph glow | Animated cyan bloom pulse over the chest glyph | 256 × 256 | `rune/effects/rune_glyph_glow.png` | **Wired & integrated** — `RuneAssetPaths.GLYPH_GLOW` |
+| Hover core strip | 6-frame cyan thruster plume under/between feet | 1152 × 256 (6 × 192 × 256) | `rune/animations/rune_hover_core_strip.png` | **Wired & integrated** — `RuneAssetPaths.HOVER_CORE_STRIP` |
+| Violet hover ring | Outer violet elliptical ripple ring | 768 × 256 | `rune/effects/rune_ring_violet.png` | **Wired & integrated** — `RuneAssetPaths.RING_VIOLET` |
+| Cyan hover ring | Inner cyan elliptical ripple ring | 768 × 256 | `rune/effects/rune_ring_cyan.png` | **Wired & integrated** — `RuneAssetPaths.RING_CYAN` |
 | Expression symbols | `?`, `z`, `!` symbols near head | 160 × 160 each | `rune/expressions/rune_symbol_question.png`, `rune_symbol_sleep.png`, `rune_symbol_alert.png` | Reserved — not yet wired into loader |
 | Motes atlas | 4 × 4 grid of cyan/violet diamond, square and dot particles | 512 × 512 (16 cells of 128 × 128) | `rune/effects/rune_motes_atlas.png` | Reserved — particle rendering deferred until artwork exists |
 | Gold spark | Rare/special-moment gold spark | 128 × 128 | `rune/effects/rune_spark_gold.png` | Reserved — never shown in normal idle |
@@ -286,14 +286,20 @@ All FX are separate transparent layers. None of them may be baked into the body,
 
 | Stage | Format | Location |
 |---|---|---|
-| Production master | 32-bit RGBA PNG | `docs/design/source/*_master.png` (never packaged) |
+| Production master | 32-bit RGBA PNG | `docs/design/source/` (never packaged), including `expressions/` and `effects/` subfolders |
 | Runtime export | PNG or WebP with alpha | `app/src/main/assets/rune/<folder>/<asset-base-name>.png` or `.webp` |
-| Format guidance from design notes | Body/poses: WebP lossy q90 with alpha; overlays/rings/atlas/glyph glow: WebP lossless; PNG accepted for all | `app/src/main/assets/rune/` |
+| Current integrated choice | Approved PNG copies, byte-identical to masters (no WebP conversion, no artwork edits) | `app/src/main/assets/rune/` |
 | Loader behavior | Tries **`.png` first, then `.webp`** for each base path | `RuneAssetLoader.kt` |
 
 - Do not ship both `.png` and `.webp` for the same base path; the `.png` would win and cause confusion.
 - Do not place runtime artwork in Android `res/`; it belongs in `assets/rune/`.
-- Keep the asset folders empty of placeholder images until approved files exist.
+- Only approved production files are packaged; reserved/future folders keep `.gitkeep` markers until separately approved.
+
+### 8.4 Bob and hover-base policy
+
+- Body idle: shared vertical sinusoidal bob `±10` design units over a `3600 ms` period (`RuneIdleMotion.bobOffset` in `RuneStageSpec.kt` measurement convention, 1 design unit = 2 master pixels). Body timing and amplitude are fixed.
+- Eye overlays and chest glyph glow: apply the exact same vertical bob offset to their anchor positions (`RuneAnchor.toStagePoint(verticalOffset)`) so they remain registered to the body at every point of the cycle, including minimum (`-10`), midpoint (`0`), and maximum (`+10`).
+- Hover core strip and both rings: remain fixed at their measured hover-base anchors and do **not** follow the body bob.
 
 ---
 
@@ -307,17 +313,17 @@ Anchors are defined in `app/src/main/java/com/rune/companion/ui/character/RuneSt
 data class RuneAnchor(val x: Float, val y: Float) // normalized 0..1 in 768 x 900 stage space
 
 data class RuneAnchors(
-    val faceplate: RuneAnchor? = null,
-    val chestGlyph: RuneAnchor? = null,
-    val leftHand: RuneAnchor? = null,
-    val rightHand: RuneAnchor? = null,
-    val headTop: RuneAnchor? = null,
-    val hoverCore: RuneAnchor? = null,
-    val ringCenter: RuneAnchor? = null,
+    val faceplate: RuneAnchor? = RuneAnchor(0.5007f, 0.1878f),
+    val chestGlyph: RuneAnchor? = RuneAnchor(0.5046f, 0.3300f),
+    val leftHand: RuneAnchor? = RuneAnchor(0.7051f, 0.5233f),
+    val rightHand: RuneAnchor? = RuneAnchor(0.2949f, 0.5233f),
+    val headTop: RuneAnchor? = RuneAnchor(0.5000f, 0.0389f),
+    val hoverCore: RuneAnchor? = RuneAnchor(0.5046f, 0.7794f),
+    val ringCenter: RuneAnchor? = RuneAnchor(0.5046f, 0.7794f),
 )
 ```
 
-**All anchors are intentionally `null` (`RuneAnchors.Unset`) until the approved transparent master exists.** Do not estimate them from `RUNE.png`; master framing may differ. A layer that needs a missing anchor simply does not draw.
+**Anchors are measured from the approved `rune_body_idle_master.png` and approved hover-base composite and are configured as defaults.** `RuneAnchors.Unset` equals the configured defaults; `RuneHomeScreen` and `RuneCustomizationScreen` rely on these defaults when they call `RuneCharacterStage` without an explicit `anchors` argument. A layer still skips safely if its anchor is explicitly set to `null`; values were not estimated from `RUNE.png`.
 
 ### 9.2 Anchor meanings (where each center is measured)
 
@@ -343,10 +349,10 @@ data class RuneAnchors(
    - `y = stageY / 900`
 5. Round to 4 decimal places (or better) and record the measured pixel plus normalized value in the anchor table in `docs/design/RUNE_Design_Notes.md`.
 6. For `hoverCore` and `ringCenter`, measure on an aligned full-stage composite using the same normalization (`x = stageX / 768`, `y = stageY / 900`), and record which layer was used to locate the point.
-7. Configure anchors in one place (`RuneStageSpec.kt`) as `RuneAnchors(...)`, and pass them to `RuneCharacterStage(anchors = ...)`. Validate every value is within `0f..1f` and that the layer lands on the intended feature at multiple screen sizes/aspect ratios.
-8. Update or add unit tests for the configured anchor values and keep the unset default (`RuneAnchors.Unset`) for missing-artwork behavior.
+7. Configure anchors in one place (`RuneStageSpec.kt`) as `RuneAnchors(...)` defaults so `RuneCharacterStage` uses them automatically or via an explicit `anchors` argument. Validate every value is within `0f..1f` and that the layer lands on the intended feature at multiple screen sizes/aspect ratios.
+8. Update or add unit tests for the configured anchor values and keep `RuneAnchors.Unset` available for missing-anchor behavior.
 
-**Do not change anchor values or Kotlin code until the master is approved and this measurement is performed.**
+Configured anchors are recorded in §11 and in `docs/design/RUNE_Design_Notes.md`; do not change anchor values without an approved artwork/registration change.
 
 ---
 
@@ -383,7 +389,8 @@ data class RuneAnchors(
 
 - [ ] `docs/design/source/` holds the approved masters (never packaged); `app/src/main/assets/rune/<folder>/` holds only the approved runtime exports.
 - [ ] Assets load using the existing `RuneAssetCache`; no repeated decode during recomposition; no new dependencies added.
-- [ ] Anchors remain unset until the approved master is measured; once set, they are recorded in the design notes and verified on screen.
+- [x] Anchors are measured from the approved master, recorded in the design notes, and configured in `RuneStageSpec.kt`; on-device visual registration verification remains a manual check.
+- [x] Production runtime PNGs are byte-identical to approved masters; draft idle frames, preview, and Quick Ball assets/behavior are preserved.
 - [ ] Foundation fallback still works when the body asset is missing (existing title, tagline, divider and status message preserved; no placeholder character).
 - [ ] Idle clock only runs with the body loaded, the stage visible and lifecycle `RESUMED`; bob stops on pause/background.
 - [ ] Particle/mote rendering, symbols and gold spark remain deferred until their artwork is approved and a separate implementation is authorized.
@@ -394,8 +401,27 @@ data class RuneAnchors(
 
 ## 11. Current state
 
-- **Artwork present:** none. Every `assets/rune/*/` folder contains only `.gitkeep`; `assets/rune/README.md` documents the planned folders.
-- **Wired loader paths:** body idle, 6 eye expressions + blink, glyph glow, hover core strip, violet ring, cyan ring.
-- **Reserved, not yet wired:** expression symbols, motes atlas, gold spark, action poses, outfits, accessories.
-- **Anchors:** all unset; no guessed values.
-- **Next permitted artwork step:** wait for image-generation availability or a supplied Stage 1 master, then produce/validate only the full-body idle body and obtain approval before generating expression, glow, hover or particle assets.
+### Integrated production runtime assets (2026-12-27)
+
+All 12 approved master PNGs were copied byte-for-byte from `docs/design/source/` to the exact `RuneAssetPaths` runtime paths; each is a valid 8-bit RGBA PNG with the approved dimensions and a SHA-256 identical to its source master.
+
+| Runtime path under `app/src/main/assets/` | Dimensions | Source master | Role / timing |
+|---|---|---|---|
+| `rune/character/rune_body_idle.png` | 1024 × 1536 | `docs/design/source/rune_body_idle_master.png` | Production body; static master + shared 3600 ms ±10 design-unit bob |
+| `rune/expressions/rune_eyes_neutral.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_neutral.png` | Default expression; follows body bob |
+| `rune/expressions/rune_eyes_happy.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_happy.png` | Expression overlay; follows body bob |
+| `rune/expressions/rune_eyes_curious.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_curious.png` | Expression overlay; follows body bob |
+| `rune/expressions/rune_eyes_thinking.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_thinking.png` | Expression overlay; follows body bob |
+| `rune/expressions/rune_eyes_sleepy.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_sleepy.png` | Expression overlay; follows body bob |
+| `rune/expressions/rune_eyes_surprised.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_surprised.png` | Expression overlay; follows body bob |
+| `rune/expressions/rune_eyes_blink.png` | 320 × 160 | `docs/design/source/expressions/rune_eyes_blink.png` | Blink overlay; 4200 ms interval, 140 ms duration; follows body bob |
+| `rune/effects/rune_glyph_glow.png` | 256 × 256 | `docs/design/source/effects/rune_glyph_glow.png` | Chest glyph glow; 0.65–1.00 alpha pulse over 2400 ms; follows body bob |
+| `rune/animations/rune_hover_core_strip.png` | 1152 × 256 | `docs/design/source/rune_hover_core_strip_master.png` | 6 × 192 × 256 frames; 120 ms/frame (720 ms loop); fixed at hover base |
+| `rune/effects/rune_ring_violet.png` | 768 × 256 | `docs/design/source/rune_ring_violet_master.png` | Static outer ring at hover base; fixed |
+| `rune/effects/rune_ring_cyan.png` | 768 × 256 | `docs/design/source/rune_ring_cyan_master.png` | Static inner ring at hover base; fixed; drawn above violet |
+
+- **Active rendering mode:** `PRODUCTION_LAYERED` automatically when the valid 1024 × 1536 `rune_body_idle.png` is loaded. Layers draw back to front: cosmetic effect → hover rings (violet, then cyan) → body → outfit → head accessory → eyes → chest glyph glow → hover core. Missing/invalid overlays are skipped individually. If the production body is missing or invalid, `DRAFT_FALLBACK` uses the preserved six 512 × 512 draft idle frames (180 ms/frame) and `PREVIEW_FALLBACK` uses the temporary preview; Quick Ball still prefers the draft frames and is unchanged.
+- **Anchors:** measured and configured in `RuneAnchors`: `faceplate (0.5007, 0.1878)`, `chestGlyph (0.5046, 0.3300)`, `leftHand (0.7051, 0.5233)`, `rightHand (0.2949, 0.5233)`, `headTop (0.5000, 0.0389)`, `hoverCore (0.5046, 0.7794)`, `ringCenter (0.5046, 0.7794)`. `RuneAnchors.Unset` equals the configured defaults.
+- **Reserved, not yet wired/present:** expression symbols, motes atlas, gold spark, action poses, outfits, accessories; future ring scale/alpha/rotation animation, body tilt, and procedural particles remain deferred.
+- **Verification (2026-12-27):** `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --console=plain` → BUILD SUCCESSFUL; 460 JVM tests across 43 suites passed (0 failed/errors/skipped); all 12 runtime assets verified byte-identical to their masters and present in the debug APK.
+- **Manual checks pending:** on-device/emulator validation of production layer registration through the bob cycle, blink crossfade, hover loop, ring transparency/layering, phone/tablet layouts, fallback behavior, and Quick Ball animation. Automated JVM build/tests only; no device testing was performed.

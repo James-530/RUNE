@@ -44,8 +44,11 @@ fun RuneExpressionLayer(
     )
 
     Canvas(modifier = modifier) {
-        val center = anchor?.toStagePoint() ?: return@Canvas
-        val blink = RuneIdleMotion.blinkAmount(idleTimeMs.value)
+        val timeMs = idleTimeMs.value
+        val center = anchor?.toStagePoint(
+            verticalOffset = RuneIdleMotion.bobOffset(timeMs),
+        ) ?: return@Canvas
+        val blink = RuneIdleMotion.blinkAmount(timeMs)
         val selectedImage = validExpressionImage(expressionAsset)
         val fallbackImage = if (isNeutral) {
             selectedImage

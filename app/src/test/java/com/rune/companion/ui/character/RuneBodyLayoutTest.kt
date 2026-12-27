@@ -72,4 +72,40 @@ class RuneBodyLayoutTest {
         assertEquals(512f, draftSquare.width, 0f)
         assertEquals(512f, draftSquare.height, 0f)
     }
+
+    @Test
+    fun eyeAndGlyphOverlays_trackBodyBobAtMinimumMidpointAndMaximum() {
+        val anchors = RuneAnchors()
+        val faceplate = requireNotNull(anchors.faceplate)
+        val chestGlyph = requireNotNull(anchors.chestGlyph)
+        val samples = listOf(
+            Triple(900L, -RuneStageSpec.BOB_AMPLITUDE, "minimum"),
+            Triple(1800L, 0f, "midpoint"),
+            Triple(2700L, RuneStageSpec.BOB_AMPLITUDE, "maximum"),
+        )
+
+        for ((timeMs, expectedBob, label) in samples) {
+            val bob = RuneIdleMotion.bobOffset(timeMs)
+            assertEquals("$label bob", expectedBob, bob, 0.001f)
+
+            val body = RuneBodyLayout.productionBodyPlacement(timeMs)
+            val eyeCenter = faceplate.toStagePoint(verticalOffset = bob)
+            val glyphCenter = chestGlyph.toStagePoint(verticalOffset = bob)
+
+            assertEquals(faceplate.x * RuneStageSpec.STAGE_WIDTH, eyeCenter.x, 0.001f)
+            assertEquals(chestGlyph.x * RuneStageSpec.STAGE_WIDTH, glyphCenter.x, 0.001f)
+            assertEquals(
+                faceplate.y * RuneStageSpec.STAGE_HEIGHT -
+                    (RuneStageSpec.BODY_TOP + RuneStageSpec.BODY_HEIGHT / 2f),
+                eyeCenter.y - body.centerY,
+                0.001f,
+            )
+            assertEquals(
+                chestGlyph.y * RuneStageSpec.STAGE_HEIGHT -
+                    (RuneStageSpec.BODY_TOP + RuneStageSpec.BODY_HEIGHT / 2f),
+                glyphCenter.y - body.centerY,
+                0.001f,
+            )
+        }
+    }
 }
