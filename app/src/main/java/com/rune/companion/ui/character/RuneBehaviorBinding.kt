@@ -68,6 +68,18 @@ object RuneCharacterBehaviorRules {
         hasCharacter: Boolean,
     ): Boolean = isVisible && isResumed && hasCharacter
 
+    fun isIdleMomentEligible(
+        isVisible: Boolean,
+        isResumed: Boolean,
+        hasCharacter: Boolean,
+        hasActiveReaction: Boolean,
+        hasPendingGreeting: Boolean,
+    ): Boolean = isGreetingEligible(
+        isVisible = isVisible,
+        isResumed = isResumed,
+        hasCharacter = hasCharacter,
+    ) && !hasActiveReaction && !hasPendingGreeting
+
     fun displayedExpression(
         baseExpression: RuneExpression,
         behaviorExpression: RuneExpression?,

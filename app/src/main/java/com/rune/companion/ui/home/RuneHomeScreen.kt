@@ -19,6 +19,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -35,15 +38,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
 import com.rune.companion.bond.BondController
 import com.rune.companion.customization.CustomizationController
+import com.rune.companion.ui.character.RuneCharacterBehaviorRules
 import com.rune.companion.ui.character.RuneCharacterStage
 import com.rune.companion.ui.character.rememberRuneBehaviorController
 import com.rune.companion.ui.character.rememberRuneBehaviorState
 import com.rune.companion.ui.character.rememberRuneCharacterAssets
+import com.rune.companion.ui.character.rememberRuneLifecycleResumed
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneTheme
 import com.rune.companion.ui.theme.RuneViolet
+import kotlinx.coroutines.delay
 
 @Composable
 fun RuneHomeScreen(
@@ -56,6 +62,40 @@ fun RuneHomeScreen(
     val behaviorController = rememberRuneBehaviorController()
     val behaviorState by rememberRuneBehaviorState(behaviorController)
     val characterAssets = rememberRuneCharacterAssets()
+    val isResumed = rememberRuneLifecycleResumed()
+    var interactionCount by remember { mutableIntStateOf(0) }
+    val activeReaction = behaviorState.activeReaction
+    val pendingGreeting = behaviorState.pendingGreeting
+    val idleMomentEligible = RuneCharacterBehaviorRules.isIdleMomentEligible(
+        // HomeScreen leaves composition when another destination or secondary screen is shown.
+        isVisible = true,
+        isResumed = isResumed.value,
+        hasCharacter = characterAssets.hasCharacter,
+        hasActiveReaction = activeReaction != null,
+        hasPendingGreeting = pendingGreeting != null,
+    )
+
+    LaunchedEffect(
+        behaviorController,
+        idleMomentEligible,
+        interactionCount,
+        activeReaction,
+        pendingGreeting?.identity,
+    ) {
+        val controller = behaviorController ?: return@LaunchedEffect
+        if (!idleMomentEligible) {
+            controller.resetIdleMomentEligibility()
+            return@LaunchedEffect
+        }
+        try {
+            val remainingMs = controller.idleMomentDelayRemainingMs(isEligible = true)
+                ?: return@LaunchedEffect
+            if (remainingMs > 0L) delay(remainingMs)
+            controller.publishIdleMoment(isEligible = true)
+        } finally {
+            controller.resetIdleMomentEligibility()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -75,16 +115,6 @@ fun RuneHomeScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        BondController.refresh(
-            context = context,
-            onBehaviorEvent = { behaviorEvent ->
-                behaviorController?.publishEvent(behaviorEvent) ?: false
-            },
-        )
-        CustomizationController.refresh(context)
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -98,6 +128,8 @@ fun RuneHomeScreen(
                 idleFrames = characterAssets.idleFrames,
                 equippedCosmetics = customizationState.equipped,
                 onInteractionAccepted = {
+                    interactionCount += 1
+                    behaviorController?.resetIdleMomentEligibility()
                     BondController.recordInteraction(
                         context = context,
                         onBehaviorEvent = { behaviorEvent ->

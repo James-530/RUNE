@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -79,15 +78,6 @@ fun RuneAchievementsScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
-    }
-
-    LaunchedEffect(Unit) {
-        AchievementController.refresh(
-            context = context,
-            onBehaviorEvent = { behaviorEvent ->
-                behaviorController?.publishEvent(behaviorEvent) ?: false
-            },
-        )
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

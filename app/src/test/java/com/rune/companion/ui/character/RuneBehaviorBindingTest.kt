@@ -39,6 +39,64 @@ class RuneBehaviorBindingTest {
     }
 
     @Test
+    fun idleMomentEligibility_requiresVisibleResumedCharacterWithoutCompetingBehavior() {
+        assertTrue(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+            ),
+        )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = false,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+            ),
+        )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = false,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+            ),
+        )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = false,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+            ),
+        )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = true,
+                hasPendingGreeting = false,
+            ),
+        )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = true,
+            ),
+        )
+    }
+
+    @Test
     fun activeTapReaction_takesPrecedenceOverGreetingExpression() {
         val tap = RuneInteractionEngine.onTap(
             state = RuneInteractionState(),
