@@ -26,6 +26,10 @@ object BondController {
     private var state = BondState()
     private var loaded = false
 
+    /** Previous persisted visit date, captured before recordDailyVisit updates it. */
+    var previousVisitDate: String? = null
+        private set
+
     fun refresh(
         context: Context,
         onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { false },
@@ -56,7 +60,11 @@ object BondController {
     ) {
         val store = BondStateStore(context.applicationContext)
         val current = loadStateIfNeeded(store)
-        val updated = BondEngine.recordDailyVisit(current, todayIsoDate())
+        val today = todayIsoDate()
+        if (current.lastVisitDate != today) {
+            previousVisitDate = current.lastVisitDate
+        }
+        val updated = BondEngine.recordDailyVisit(current, today)
         val saved = applyState(store, updated)
         bondMilestoneBehaviorEvents(
             saved = saved,

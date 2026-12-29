@@ -43,6 +43,7 @@ class RuneBehaviorEngineTest {
             RuneBehaviorEventType.QuestClaimed to (RuneExpression.Happy to 2),
             RuneBehaviorEventType.CustomizationChanged to (RuneExpression.Curious to 1),
             RuneBehaviorEventType.SubtleIdleMoment to (RuneExpression.Thinking to 0),
+            RuneBehaviorEventType.AwarenessMoment to (RuneExpression.Curious to -1),
         )
 
         assertEquals(expected.keys, RuneBehaviorEventType.values().toSet())

@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,8 +37,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
+import com.rune.companion.behavior.RuneAwarenessCue
+import com.rune.companion.behavior.RuneAwarenessDates
+import com.rune.companion.behavior.RuneAwarenessEngine
+import com.rune.companion.behavior.RuneAwarenessExpressions
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.bond.BondController
 import com.rune.companion.customization.CustomizationController
+import com.rune.companion.quests.QuestController
 import com.rune.companion.ui.character.RuneCharacterBehaviorRules
 import com.rune.companion.ui.character.RuneCharacterStage
 import com.rune.companion.ui.character.rememberRuneBehaviorController
@@ -49,6 +57,7 @@ import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneTheme
 import com.rune.companion.ui.theme.RuneViolet
+import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
 @Composable
@@ -64,6 +73,7 @@ fun RuneHomeScreen(
     val characterAssets = rememberRuneCharacterAssets()
     val isResumed = rememberRuneLifecycleResumed()
     var interactionCount by remember { mutableIntStateOf(0) }
+    var awarenessCue by remember { mutableStateOf<RuneAwarenessCue?>(null) }
     val activeReaction = behaviorState.activeReaction
     val pendingGreeting = behaviorState.pendingGreeting
     val idleMomentEligible = RuneCharacterBehaviorRules.isIdleMomentEligible(
@@ -100,6 +110,30 @@ fun RuneHomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val now = LocalDateTime.now()
+                awarenessCue = RuneAwarenessEngine.resolveCue(
+                    localHour = now.hour,
+                    calendarDaysAway = RuneAwarenessDates.calendarDaysAway(
+                        previousVisitDate = BondController.previousVisitDate,
+                        today = now.toLocalDate(),
+                    ),
+                    unclaimedQuestCount = QuestController.uiState.value.quests.count { !it.claimed },
+                )
+                awarenessCue?.let { cue ->
+                    val expression = RuneAwarenessExpressions.expressionFor(cue.type)
+                    if (
+                        expression != null &&
+                        behaviorController?.state?.value?.pendingGreeting == null
+                    ) {
+                        behaviorController?.publishEvent(
+                            RuneBehaviorEvent(
+                                type = RuneBehaviorEventType.AwarenessMoment,
+                                identity = "awareness-${cue.type.name}-${now.toLocalDate()}",
+                                expression = expression,
+                            ),
+                        )
+                    }
+                }
                 BondController.refresh(
                     context = context,
                     onBehaviorEvent = { behaviorEvent ->
@@ -153,6 +187,12 @@ fun RuneHomeScreen(
                 .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            RuneAwarenessLine(
+                cue = awarenessCue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
             RuneBondCard(modifier = Modifier.fillMaxWidth())
             TextButton(
                 onClick = onOpenCustomization,

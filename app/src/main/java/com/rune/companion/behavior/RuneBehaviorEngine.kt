@@ -17,11 +17,13 @@ enum class RuneBehaviorEventType(
     QuestClaimed(RuneExpression.Happy, 2),
     CustomizationChanged(RuneExpression.Curious, 1),
     SubtleIdleMoment(RuneExpression.Thinking, 0),
+    AwarenessMoment(RuneExpression.Curious, -1),
 }
 
 data class RuneBehaviorEvent(
     val type: RuneBehaviorEventType,
     val identity: String,
+    val expression: RuneExpression? = null,
 )
 
 data class RuneBehaviorEventIdentity(
@@ -56,6 +58,8 @@ private const val CUSTOMIZATION_DURATION_MS = 1_200L
 private const val CUSTOMIZATION_COOLDOWN_MS = 1_500L
 private const val IDLE_MOMENT_DURATION_MS = 1_600L
 private const val IDLE_MOMENT_COOLDOWN_MS = 8_000L
+private const val AWARENESS_DURATION_MS = 1_600L
+private const val AWARENESS_COOLDOWN_MS = 8_000L
 private const val DEFAULT_MAX_REMEMBERED_IDENTITIES = 128
 
 private val DefaultBehaviorTimings: Map<RuneBehaviorEventType, RuneBehaviorTiming> = mapOf(
@@ -86,6 +90,10 @@ private val DefaultBehaviorTimings: Map<RuneBehaviorEventType, RuneBehaviorTimin
     RuneBehaviorEventType.SubtleIdleMoment to RuneBehaviorTiming(
         durationMs = IDLE_MOMENT_DURATION_MS,
         cooldownMs = IDLE_MOMENT_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.AwarenessMoment to RuneBehaviorTiming(
+        durationMs = AWARENESS_DURATION_MS,
+        cooldownMs = AWARENESS_COOLDOWN_MS,
     ),
 )
 
@@ -173,7 +181,7 @@ object RuneBehaviorEngine {
         val durationMs = timing.durationMs.coerceAtLeast(0L)
         val reaction = RuneBehaviorReaction(
             type = event.type,
-            expression = event.type.expression,
+            expression = event.expression ?: event.type.expression,
             priority = event.type.priority,
             startedAtMs = safeNow,
             endsAtMs = saturatingAdd(safeNow, durationMs),

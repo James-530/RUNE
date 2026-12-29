@@ -80,6 +80,9 @@
     <string name="achievement_unknown_title">Achievement</string>
     <string name="achievement_unknown_description">Achievement details are unavailable.</string>
     <string name="customization_home_entry">Customize RUNE</string>
+    <string name="awareness_long_absence">It\'s been a few days. I\'m glad you\'re back.</string>
+    <string name="awareness_late_night">It\'s quiet tonight. Take your time.</string>
+    <string name="awareness_pending_quests">A few daily quests are waiting, whenever you\'re ready.</string>
     <string name="customization_title">Customize RUNE</string>
     <string name="customization_subtitle">Choose an option to preview it, then press Equip to save.</string>
     <string name="customization_back">Back</string>
