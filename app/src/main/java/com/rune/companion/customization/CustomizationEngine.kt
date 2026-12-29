@@ -100,6 +100,22 @@ object CustomizationEngine {
         return state.copy(equipped = sanitized)
     }
 
+    fun normalizeEquippedForAvailability(
+        equipped: EquippedCosmetics,
+        availableItemIds: Set<String>,
+    ): EquippedCosmetics {
+        val sanitized = CosmeticSlot.entries.fold(equipped) { acc, slot ->
+            val id = acc.idFor(slot)
+            val valid = id in availableItemIds || id == CustomizationCatalog.defaultIdFor(slot)
+            if (valid) {
+                acc
+            } else {
+                acc.with(slot, CustomizationCatalog.defaultIdFor(slot))
+            }
+        }
+        return sanitized
+    }
+
     private fun levelStatus(
         currentLevel: Int,
         requiredLevel: Int,

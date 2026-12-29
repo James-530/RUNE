@@ -113,6 +113,28 @@ class CustomizationControllerTest {
     }
 
     @Test
+    fun refresh_resetsEquippedIdsWithoutAvailableArtwork() {
+        val preferences = FakeCustomizationPreferences()
+        preferences.values[CustomizationStateStore.KEY_EQUIPPED_OUTFIT] =
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID
+        preferences.values[CustomizationStateStore.KEY_EQUIPPED_HEAD_ACCESSORY] =
+            CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID
+        val core = CustomizationControllerCore(
+            store = CustomizationStateStore(preferences),
+            snapshotProvider = { snapshot() },
+            availableItemIds = setOf(
+                CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                CustomizationCatalog.DEFAULT_EFFECT_ID,
+            ),
+        )
+
+        core.refresh()
+
+        assertEquals(EquippedCosmetics(), core.uiState.value.equipped)
+    }
+
+    @Test
     fun equip_unlockedItem_savesAndPublishes() {
         val preferences = FakeCustomizationPreferences()
         val controller = controller(preferences) { snapshot(bondLevel = 2) }
@@ -137,6 +159,60 @@ class CustomizationControllerTest {
         )
         assertFalse(
             controller.uiState.value.itemState(CustomizationCatalog.DEFAULT_OUTFIT_ID).equipped,
+        )
+    }
+
+    @Test
+    fun equip_unavailableItem_isRejectedWithoutChangingState() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = CustomizationControllerCore(
+            store = CustomizationStateStore(preferences),
+            snapshotProvider = { snapshot(bondLevel = 2) },
+            availableItemIds = setOf(
+                CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                CustomizationCatalog.DEFAULT_EFFECT_ID,
+            ),
+        )
+        controller.refresh()
+
+        val result = controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+        )
+
+        assertEquals(EquipResult.NOT_AVAILABLE, result)
+        assertEquals(EquippedCosmetics(), controller.uiState.value.equipped)
+        assertEquals(
+            null,
+            preferences.values[CustomizationStateStore.KEY_EQUIPPED_OUTFIT],
+        )
+    }
+
+    @Test
+    fun equip_availableItem_stillSaves() {
+        val preferences = FakeCustomizationPreferences()
+        val controller = CustomizationControllerCore(
+            store = CustomizationStateStore(preferences),
+            snapshotProvider = { snapshot(bondLevel = 2) },
+            availableItemIds = setOf(
+                CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                CustomizationCatalog.DEFAULT_EFFECT_ID,
+                CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            ),
+        )
+        controller.refresh()
+
+        val result = controller.equip(
+            slot = CosmeticSlot.OUTFIT,
+            itemId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+        )
+
+        assertEquals(EquipResult.EQUIPPED, result)
+        assertEquals(
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            controller.uiState.value.equipped.outfitId,
         )
     }
 

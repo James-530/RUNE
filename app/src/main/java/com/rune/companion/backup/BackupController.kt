@@ -12,6 +12,7 @@ import com.rune.companion.progression.ProgressionController
 import com.rune.companion.quickball.QuickBallController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.reminder.ReminderController
+import com.rune.companion.ui.customization.CustomizationArtwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -208,9 +209,16 @@ object BackupController {
             val text = decodeStrictUtf8(bytes)
             val backup = BackupCodec.decode(text)
             val target = BackupValidator.validate(backup)
+            val availableItemIds = CustomizationArtwork.availableItemIds(context)
+            val normalizedTarget = target.copy(
+                customization = BackupValidator.normalizeCosmeticAvailability(
+                    target.customization,
+                    availableItemIds,
+                ),
+            )
             ImportReadOutcome.Valid(
-                target = target,
-                summary = BackupValidator.summarize(target),
+                target = normalizedTarget,
+                summary = BackupValidator.summarize(normalizedTarget),
             )
         } catch (_: BackupFileTooLargeException) {
             ImportReadOutcome.Failed(BackupNotice.IMPORT_FILE_TOO_LARGE)

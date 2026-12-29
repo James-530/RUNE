@@ -19,6 +19,7 @@ import com.rune.companion.quickball.QuickBallFraction
 import com.rune.companion.quickball.QuickBallPositionStore
 import com.rune.companion.reminder.ReminderSettings
 import com.rune.companion.reminder.ReminderSettingsStore
+import com.rune.companion.ui.customization.CustomizationArtwork
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -30,6 +31,8 @@ interface BackupStateStore {
     fun capture(): BackupData
 
     fun apply(data: BackupData): Boolean
+
+    fun availableItemIds(): Set<String>
 }
 
 sealed interface JournalReadResult {
@@ -130,6 +133,7 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
     private val appContext = context.applicationContext
 
     override fun capture(): BackupData {
+        val availableItemIds = CustomizationArtwork.availableItemIds(appContext)
         val quests = QuestStateStore(appContext).load(DailyQuestCatalog.quests)
         val progression = ProgressionStateStore(appContext).load()
         val achievements = AchievementStateStore(appContext).load()
@@ -184,18 +188,24 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                 ),
                 customization = BackupCustomization(
                     equippedOutfit = customization.outfitId.takeIf {
-                        it != CustomizationCatalog.DEFAULT_OUTFIT_ID
+                        it != CustomizationCatalog.DEFAULT_OUTFIT_ID &&
+                            it in availableItemIds
                     },
                     equippedHeadAccessory = customization.headAccessoryId.takeIf {
-                        it != CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID
+                        it != CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID &&
+                            it in availableItemIds
                     },
                     equippedEffect = customization.effectId.takeIf {
-                        it != CustomizationCatalog.DEFAULT_EFFECT_ID
+                        it != CustomizationCatalog.DEFAULT_EFFECT_ID &&
+                            it in availableItemIds
                     },
                 ),
             ),
         )
     }
+
+    override fun availableItemIds(): Set<String> =
+        CustomizationArtwork.availableItemIds(appContext)
 
     override fun apply(data: BackupData): Boolean {
         return try {
@@ -242,12 +252,17 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
             )
             if (!BondStateStore(appContext).save(bondState)) return false
 
+            val availableItemIds = CustomizationArtwork.availableItemIds(appContext)
+            val normalizedCustomization = BackupValidator.normalizeCosmeticAvailability(
+                data.customization,
+                availableItemIds,
+            )
             val customizationState = EquippedCosmetics(
-                outfitId = data.customization.equippedOutfit
+                outfitId = normalizedCustomization.equippedOutfit
                     ?: CustomizationCatalog.DEFAULT_OUTFIT_ID,
-                headAccessoryId = data.customization.equippedHeadAccessory
+                headAccessoryId = normalizedCustomization.equippedHeadAccessory
                     ?: CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
-                effectId = data.customization.equippedEffect
+                effectId = normalizedCustomization.equippedEffect
                     ?: CustomizationCatalog.DEFAULT_EFFECT_ID,
             )
             if (!CustomizationStateStore(appContext).save(customizationState)) return false
@@ -281,12 +296,25 @@ class BackupRestoreCoordinator(
         if (journalRead != JournalReadResult.Missing) {
             return RestoreResult.ABORTED
         }
-        val canonicalTarget = runCatching { BackupValidator.validateData(target) }
+        val validatedTarget = runCatching { BackupValidator.validateData(target) }
             .getOrNull()
             ?: return RestoreResult.ABORTED
+        val canonicalTarget = validatedTarget.copy(
+            customization = BackupValidator.normalizeCosmeticAvailability(
+                validatedTarget.customization,
+                store.availableItemIds(),
+            ),
+        )
         val previous = runCatching { store.capture() }.getOrNull()
             ?: return RestoreResult.ABORTED
-        val canonicalPrevious = BackupValidator.canonicalize(previous)
+        val canonicalPrevious = BackupValidator.canonicalize(
+            previous.copy(
+                customization = BackupValidator.normalizeCosmeticAvailability(
+                    previous.customization,
+                    store.availableItemIds(),
+                ),
+            ),
+        )
 
         val journalWritten = runCatching {
             journalStore.write(BackupJournal(canonicalPrevious, canonicalTarget))
@@ -328,11 +356,28 @@ class BackupRestoreCoordinator(
             JournalReadResult.Corrupted -> return RecoveryResult.BLOCKED
             is JournalReadResult.Valid -> read.journal
         }
+        val availableItemIds = store.availableItemIds()
         val previous = runCatching { BackupValidator.validateData(journal.previous) }
             .getOrNull()
+            ?.let { validated ->
+                validated.copy(
+                    customization = BackupValidator.normalizeCosmeticAvailability(
+                        validated.customization,
+                        availableItemIds,
+                    ),
+                )
+            }
             ?: return RecoveryResult.BLOCKED
         val target = runCatching { BackupValidator.validateData(journal.target) }
             .getOrNull()
+            ?.let { validated ->
+                validated.copy(
+                    customization = BackupValidator.normalizeCosmeticAvailability(
+                        validated.customization,
+                        availableItemIds,
+                    ),
+                )
+            }
             ?: return RecoveryResult.BLOCKED
         val current = runCatching { store.capture() }.getOrNull()
             ?: return RecoveryResult.BLOCKED

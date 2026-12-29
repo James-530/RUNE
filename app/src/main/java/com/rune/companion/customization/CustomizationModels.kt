@@ -65,6 +65,7 @@ enum class EquipResult {
     UNKNOWN_ITEM,
     WRONG_SLOT,
     LOCKED,
+    NOT_AVAILABLE,
     SAVE_FAILED,
 }
 

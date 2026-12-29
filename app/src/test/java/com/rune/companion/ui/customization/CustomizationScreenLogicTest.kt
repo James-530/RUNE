@@ -1,6 +1,7 @@
 package com.rune.companion.ui.customization
 
 import com.rune.companion.customization.CosmeticItemUiState
+import com.rune.companion.ui.customization.CustomizationNotice
 import com.rune.companion.customization.CosmeticSlot
 import com.rune.companion.customization.CustomizationCatalog
 import com.rune.companion.customization.CustomizationControllerCore
@@ -401,5 +402,18 @@ class CustomizationScreenLogicTest {
                 savedEquipped = controller.uiState.value.equipped,
             ),
         )
+    }
+
+    @Test
+    fun onEquipResult_notAvailable_setsEquipFailedNotice() {
+        val screen = CustomizationScreenLogic.initialState(EquippedCosmetics())
+
+        val after = CustomizationScreenLogic.onEquipResult(
+            state = screen,
+            savedEquipped = EquippedCosmetics(),
+            result = EquipResult.NOT_AVAILABLE,
+        )
+
+        assertEquals(CustomizationNotice.EQUIP_FAILED, after.notice)
     }
 }

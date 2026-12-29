@@ -368,4 +368,37 @@ class CustomizationEngineTest {
         assertEquals(CustomizationCatalog.OUTFIT_AZURE_TRIM_ID, equipped?.id)
         assertNull(missing)
     }
+
+    @Test
+    fun normalizeEquippedForAvailability_resetsItemsWithoutAvailableArtwork() {
+        val equipped = EquippedCosmetics(
+            outfitId = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+        )
+
+        val normalized = CustomizationEngine.normalizeEquippedForAvailability(
+            equipped = equipped,
+            availableItemIds = setOf(CustomizationCatalog.DEFAULT_OUTFIT_ID),
+        )
+
+        assertEquals(CustomizationCatalog.DEFAULT_OUTFIT_ID, normalized.outfitId)
+    }
+
+    @Test
+    fun normalizeEquippedForAvailability_keepsAvailableAndDefaultItems() {
+        val equipped = EquippedCosmetics(
+            outfitId = CustomizationCatalog.DEFAULT_OUTFIT_ID,
+            headAccessoryId = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+        )
+        val availableItemIds = setOf(
+            CustomizationCatalog.DEFAULT_OUTFIT_ID,
+            CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+        )
+
+        val normalized = CustomizationEngine.normalizeEquippedForAvailability(
+            equipped = equipped,
+            availableItemIds = availableItemIds,
+        )
+
+        assertEquals(equipped, normalized)
+    }
 }

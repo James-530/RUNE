@@ -458,4 +458,45 @@ class BackupValidatorTest {
             ),
         )
     }
+
+    @Test
+    fun normalizeCosmeticAvailability_dropsIdsWithoutAvailableArtwork() {
+        val customization = BackupCustomization(
+            equippedOutfit = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            equippedHeadAccessory = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            equippedEffect = CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+        )
+
+        val normalized = BackupValidator.normalizeCosmeticAvailability(
+            customization = customization,
+            availableItemIds = setOf(
+                CustomizationCatalog.DEFAULT_OUTFIT_ID,
+                CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+                CustomizationCatalog.DEFAULT_EFFECT_ID,
+            ),
+        )
+
+        assertEquals(BackupCustomization(), normalized)
+    }
+
+    @Test
+    fun normalizeCosmeticAvailability_keepsAvailableIds() {
+        val customization = BackupCustomization(
+            equippedOutfit = CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            equippedHeadAccessory = CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            equippedEffect = CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+        )
+        val availableItemIds = setOf(
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+        )
+
+        val normalized = BackupValidator.normalizeCosmeticAvailability(
+            customization = customization,
+            availableItemIds = availableItemIds,
+        )
+
+        assertEquals(customization, normalized)
+    }
 }

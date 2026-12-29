@@ -287,6 +287,19 @@ object BackupValidator {
         return item.id
     }
 
+    fun normalizeCosmeticAvailability(
+        customization: BackupCustomization,
+        availableItemIds: Set<String>,
+    ): BackupCustomization {
+        fun normalize(id: String?): String? =
+            if (id != null && id !in availableItemIds) null else id
+        return BackupCustomization(
+            equippedOutfit = normalize(customization.equippedOutfit),
+            equippedHeadAccessory = normalize(customization.equippedHeadAccessory),
+            equippedEffect = normalize(customization.equippedEffect),
+        )
+    }
+
     private fun validateReminder(reminder: BackupReminder) {
         if (reminder.hour !in 0..23) {
             throw BackupValidationException("reminder.hour must be between 0 and 23")

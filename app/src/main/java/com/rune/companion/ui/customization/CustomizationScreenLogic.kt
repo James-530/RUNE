@@ -139,6 +139,7 @@ object CustomizationScreenLogic {
         EquipResult.SAVE_FAILED -> state.copy(notice = CustomizationNotice.SAVE_FAILED)
         EquipResult.UNKNOWN_ITEM,
         EquipResult.WRONG_SLOT,
+        EquipResult.NOT_AVAILABLE,
         -> state.copy(notice = CustomizationNotice.EQUIP_FAILED)
     }
 

@@ -9,6 +9,7 @@ import com.rune.companion.bond.BondEngine
 import com.rune.companion.bond.BondStateStore
 import com.rune.companion.progression.ProgressionEngine
 import com.rune.companion.progression.ProgressionStateStore
+import com.rune.companion.ui.customization.CustomizationArtwork
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,7 @@ class CustomizationControllerCore(
     private val catalog: List<CosmeticItem> = CustomizationCatalog.items,
     uiStateFlow: MutableStateFlow<CustomizationUiState> = MutableStateFlow(CustomizationUiState()),
     private val onWarning: (String) -> Unit = {},
+    private val availableItemIds: Set<String> = CustomizationCatalog.items.map { it.id }.toSet(),
 ) {
     val uiState: StateFlow<CustomizationUiState> = uiStateFlow.asStateFlow()
 
@@ -43,6 +45,12 @@ class CustomizationControllerCore(
         val snapshot = snapshotProvider()
         val current = loadStateIfNeeded()
         state = CustomizationEngine.sanitize(current, snapshot, catalog)
+        state = CustomizationState(
+            equipped = CustomizationEngine.normalizeEquippedForAvailability(
+                state.equipped,
+                availableItemIds,
+            ),
+        )
         publish(state, snapshot)
     }
 
@@ -73,6 +81,13 @@ class CustomizationControllerCore(
         if (outcome.state == state) {
             publish(state, snapshot)
             return EquipResult.EQUIPPED
+        }
+        if (CustomizationEngine.normalizeEquippedForAvailability(
+                outcome.state.equipped,
+                availableItemIds,
+            ) != outcome.state.equipped) {
+            publish(state, snapshot)
+            return EquipResult.NOT_AVAILABLE
         }
         return if (store.save(outcome.state.equipped)) {
             val fromId = state.equipped.idFor(slot)
@@ -106,7 +121,12 @@ class CustomizationControllerCore(
 
     private fun loadStateIfNeeded(): CustomizationState {
         if (!loaded) {
-            state = CustomizationState(equipped = store.load())
+            state = CustomizationState(
+                equipped = CustomizationEngine.normalizeEquippedForAvailability(
+                    store.load(),
+                    availableItemIds,
+                ),
+            )
             loaded = true
         }
         return state
@@ -172,6 +192,7 @@ object CustomizationController {
             snapshotProvider = { loadSnapshot(appContext) },
             uiStateFlow = _uiState,
             onWarning = { message -> Log.w(TAG, message) },
+            availableItemIds = CustomizationArtwork.availableItemIds(appContext),
         )
         core = created
         coreContext = appContext

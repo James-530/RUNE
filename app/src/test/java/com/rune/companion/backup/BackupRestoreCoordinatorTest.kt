@@ -13,7 +13,9 @@ class BackupRestoreCoordinatorTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    private val previous: BackupData = BackupTestFixtures.dataA()
+    private val previous: BackupData = BackupTestFixtures.dataA().copy(
+        customization = BackupCustomization(),
+    )
     private val target: BackupData = BackupTestFixtures.dataB()
     private val mixed: BackupData = target.copy(
         bond = target.bond.copy(totalPoints = 999L),
@@ -131,6 +133,32 @@ class BackupRestoreCoordinatorTest {
         assertEquals(RecoveryResult.ROLLED_BACK, result)
         assertEquals(previous, store.current)
         assertEquals(listOf(previous), store.applied)
+        assertFalse(journalFile().exists())
+    }
+
+    @Test
+    fun recover_normalizesJournalCosmeticIdsWithoutAvailableArtwork() {
+        val store = FakeStateStore(mixed)
+        val journal = journalStore()
+        assertTrue(journal.write(BackupJournal(BackupTestFixtures.dataA(), target)))
+
+        val result = BackupRestoreCoordinator(store, journal).recover()
+
+        assertEquals(RecoveryResult.ROLLED_BACK, result)
+        assertEquals(previous, store.current)
+        assertFalse(journalFile().exists())
+    }
+
+    @Test
+    fun recover_preservesAvailableCosmeticIds() {
+        val store = AvailableIdsStateStore(mixed)
+        val journal = journalStore()
+        assertTrue(journal.write(BackupJournal(BackupTestFixtures.dataA(), target)))
+
+        val result = BackupRestoreCoordinator(store, journal).recover()
+
+        assertEquals(RecoveryResult.ROLLED_BACK, result)
+        assertEquals(BackupTestFixtures.dataA(), store.current)
         assertFalse(journalFile().exists())
     }
 
@@ -259,7 +287,7 @@ class BackupRestoreCoordinatorTest {
         val result = BackupRestoreCoordinator(store, journalStore()).restore(previous)
 
         assertEquals(RestoreResult.SUCCESS, result)
-        assertEquals(previous.customization, store.current.customization)
+        assertEquals(BackupCustomization(), store.current.customization)
     }
 
     @Test
@@ -322,7 +350,7 @@ class BackupRestoreCoordinatorTest {
         assertTrue(journalFile().exists())
     }
 
-    private class FakeStateStore(var current: BackupData) : BackupStateStore {
+    private open class FakeStateStore(var current: BackupData) : BackupStateStore {
         val applied = mutableListOf<BackupData>()
         var applyBehavior: (FakeStateStore, Int, BackupData) -> Boolean =
             { fake, _, data ->
@@ -332,9 +360,23 @@ class BackupRestoreCoordinatorTest {
 
         override fun capture(): BackupData = current
 
+        override fun availableItemIds(): Set<String> = setOf(
+            CustomizationCatalog.DEFAULT_OUTFIT_ID,
+            CustomizationCatalog.DEFAULT_HEAD_ACCESSORY_ID,
+            CustomizationCatalog.DEFAULT_EFFECT_ID,
+        )
+
         override fun apply(data: BackupData): Boolean {
             applied.add(data)
             return applyBehavior(this, applied.size, data)
         }
+    }
+
+    private class AvailableIdsStateStore(current: BackupData) : FakeStateStore(current) {
+        override fun availableItemIds(): Set<String> = setOf(
+            CustomizationCatalog.OUTFIT_AZURE_TRIM_ID,
+            CustomizationCatalog.HEAD_ACCESSORY_HALO_RING_ID,
+            CustomizationCatalog.EFFECT_QUEST_SPARK_ID,
+        )
     }
 }
