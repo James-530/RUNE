@@ -12,10 +12,16 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
+import android.widget.Button
 import androidx.core.content.ContextCompat
 import com.rune.companion.R
 import com.rune.companion.ui.character.RuneAnchors
@@ -151,10 +157,65 @@ class QuickBallWheelView(
 
     private val frameRunnable = Runnable { doFrame() }
 
+    private val accessibilityManager =
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+    private val viewLocationOnScreen = IntArray(2)
+    private var accessibilityFocusedVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+    private var hoveredVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+
+    private val accessibilityNodeProvider = object : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == HOST_VIEW_ID) return createHostAccessibilityNodeInfo()
+            val actionIndex = QuickBallWheelAccessibility.actionIndexForVirtualId(virtualViewId)
+                ?: return null
+            return createActionAccessibilityNodeInfo(actionIndex)
+        }
+
+        override fun performAction(
+            virtualViewId: Int,
+            action: Int,
+            arguments: Bundle?,
+        ): Boolean {
+            val actionIndex = QuickBallWheelAccessibility.actionIndexForVirtualId(virtualViewId)
+                ?: return false
+            if (!isActionAccessible(actionIndex)) return false
+            return when (action) {
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    focusAccessibilityAction(virtualViewId)
+                    true
+                }
+
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    clearAccessibilityFocus(virtualViewId)
+                }
+
+                AccessibilityNodeInfo.ACTION_CLICK -> clickAccessibilityAction(
+                    virtualViewId = virtualViewId,
+                    actionIndex = actionIndex,
+                )
+
+                else -> false
+            }
+        }
+
+        override fun findFocus(focus: Int): AccessibilityNodeInfo? {
+            if (focus != AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) return null
+            val virtualViewId = accessibilityFocusedVirtualId
+            val actionIndex = QuickBallWheelAccessibility.actionIndexForVirtualId(virtualViewId)
+                ?: return null
+            if (!isActionAccessible(actionIndex)) return null
+            return createActionAccessibilityNodeInfo(actionIndex)
+        }
+    }
+
     init {
         setBackgroundColor(Color.TRANSPARENT)
         contentDescription = context.getString(R.string.quick_ball_wheel_accessibility_label)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        setAccessibilityDelegate(object : View.AccessibilityDelegate() {
+            override fun getAccessibilityNodeProvider(host: View): AccessibilityNodeProvider =
+                accessibilityNodeProvider
+        })
     }
 
     fun setCharacter(character: QuickBallCharacter?) {
@@ -165,14 +226,17 @@ class QuickBallWheelView(
     }
 
     fun setAvailableActions(actions: Set<QuickBallAction>) {
+        if (availableActions == actions) return
         availableActions = actions
         invalidate()
+        notifyWheelAccessibilityChanged()
     }
 
     fun setDockSide(side: QuickBallDockSide) {
         if (dockSide != side) {
             dockSide = side
             invalidate()
+            notifyWheelAccessibilityChanged()
         }
     }
 
@@ -191,6 +255,7 @@ class QuickBallWheelView(
         characterIdleElapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS
         invalidate()
         scheduleFrame()
+        notifyWheelAccessibilityChanged()
     }
 
     fun collapse(orbRelativeX: Float, orbRelativeY: Float) {
@@ -204,11 +269,13 @@ class QuickBallWheelView(
         gestureMode = QuickBallWheelGestureMode.NONE
         invalidate()
         scheduleFrame()
+        notifyWheelAccessibilityChanged()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (revealed) scheduleFrame()
+        notifyWheelAccessibilityChanged()
     }
 
     override fun onDetachedFromWindow() {
@@ -216,6 +283,8 @@ class QuickBallWheelView(
         frameScheduled = false
         lastFrameTimeMs = 0L
         interactive = false
+        accessibilityFocusedVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+        hoveredVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
         super.onDetachedFromWindow()
     }
 
@@ -229,6 +298,26 @@ class QuickBallWheelView(
             frameScheduled = false
             lastFrameTimeMs = 0L
         }
+        if (revealed) notifyWheelAccessibilityChanged()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        if (revealed) notifyWheelAccessibilityChanged()
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        if (!accessibilityManager.isEnabled || !accessibilityManager.isTouchExplorationEnabled) {
+            return super.dispatchHoverEvent(event)
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER,
+            MotionEvent.ACTION_HOVER_MOVE -> updateHoveredAccessibilityAction(event.x, event.y)
+
+            MotionEvent.ACTION_HOVER_EXIT -> updateHoveredAccessibilityAction(null, null)
+            else -> Unit
+        }
+        return true
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -384,6 +473,7 @@ class QuickBallWheelView(
         when {
             currentMode == QuickBallWheelGestureMode.MENU_DRAG -> {
                 actions.onMenuDragEnd(rawDx, rawDy)
+                notifyWheelAccessibilityChanged()
             }
 
             currentMode == QuickBallWheelGestureMode.ROTATE -> startSnapRotation()
@@ -430,7 +520,11 @@ class QuickBallWheelView(
         activePointerId = null
         movedBeyondSlop = false
         when (gestureMode) {
-            QuickBallWheelGestureMode.MENU_DRAG -> actions.onMenuDragCancelled()
+            QuickBallWheelGestureMode.MENU_DRAG -> {
+                actions.onMenuDragCancelled()
+                notifyWheelAccessibilityChanged()
+            }
+
             QuickBallWheelGestureMode.ROTATE -> startSnapRotation()
             else -> Unit
         }
@@ -511,6 +605,7 @@ class QuickBallWheelView(
                     interactive = true
                     characterIdleElapsedMs = QuickBallIdleAnimation.START_ELAPSED_MS
                     actions.onRevealFinished()
+                    notifyWheelAccessibilityChanged()
                     needsAnotherFrame = true
                 }
 
@@ -539,6 +634,7 @@ class QuickBallWheelView(
             if (progress >= 1f) {
                 rotationDegrees = QuickBallWheelGeometry.normalizeAngle(snapTargetRaw)
                 snapActive = false
+                notifyWheelAccessibilityChanged()
             } else {
                 needsAnotherFrame = true
             }
@@ -1041,6 +1137,208 @@ class QuickBallWheelView(
         height / QuickBallWheelGeometry.BASE_HEIGHT_DP,
     )
 
+    private fun isWheelAccessible(): Boolean =
+        revealed &&
+            interactive &&
+            transitionMode == TransitionMode.NONE &&
+            isAttachedToWindow &&
+            windowVisibility == VISIBLE
+
+    private fun visibleAccessibilityActionIndices(): List<Int> =
+        if (isWheelAccessible()) {
+            QuickBallWheelAccessibility.visibleActionIndices(dockSide, rotationDegrees)
+        } else {
+            emptyList()
+        }
+
+    private fun isActionAccessible(actionIndex: Int): Boolean =
+        actionIndex in visibleAccessibilityActionIndices()
+
+    private fun createHostAccessibilityNodeInfo(): AccessibilityNodeInfo {
+        val info = AccessibilityNodeInfo.obtain(this)
+        for (actionIndex in visibleAccessibilityActionIndices()) {
+            val virtualViewId =
+                QuickBallWheelAccessibility.virtualIdForActionIndex(actionIndex) ?: continue
+            info.addChild(this, virtualViewId)
+        }
+        return info
+    }
+
+    private fun createActionAccessibilityNodeInfo(actionIndex: Int): AccessibilityNodeInfo? {
+        if (!isActionAccessible(actionIndex)) return null
+        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return null
+        val virtualViewId =
+            QuickBallWheelAccessibility.virtualIdForActionIndex(actionIndex) ?: return null
+        val unit = unitSize()
+        if (unit <= 0f) return null
+        val bounds = QuickBallWheelAccessibility.actionBounds(
+            actionIndex = actionIndex,
+            side = dockSide,
+            rotationDegrees = rotationDegrees,
+            centerX = semicircleCenterX(unit),
+            centerY = height / 2f,
+            radius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
+            iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+        ) ?: return null
+        val viewBounds = Rect(
+            bounds.left.roundToInt().coerceIn(0, width),
+            bounds.top.roundToInt().coerceIn(0, height),
+            bounds.right.roundToInt().coerceIn(0, width),
+            bounds.bottom.roundToInt().coerceIn(0, height),
+        )
+        if (viewBounds.right <= viewBounds.left || viewBounds.bottom <= viewBounds.top) return null
+        getLocationOnScreen(viewLocationOnScreen)
+        val screenBounds = Rect(viewBounds).apply {
+            offset(viewLocationOnScreen[0], viewLocationOnScreen[1])
+        }
+        val available = action in availableActions
+        val focused = virtualViewId == accessibilityFocusedVirtualId
+        return AccessibilityNodeInfo.obtain().apply {
+            setSource(this@QuickBallWheelView, virtualViewId)
+            setParent(this@QuickBallWheelView)
+            packageName = context.packageName
+            className = Button::class.java.name
+            contentDescription = context.getString(action.labelRes)
+            isEnabled = available
+            isClickable = available
+            isFocusable = true
+            isVisibleToUser = true
+            isAccessibilityFocused = focused
+            setBoundsInParent(viewBounds)
+            setBoundsInScreen(screenBounds)
+            if (available) addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            addAction(
+                if (focused) {
+                    AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                } else {
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
+                },
+            )
+        }
+    }
+
+    private fun focusAccessibilityAction(virtualViewId: Int) {
+        val previous = accessibilityFocusedVirtualId
+        if (previous == virtualViewId) return
+        accessibilityFocusedVirtualId = virtualViewId
+        if (previous != QuickBallWheelAccessibility.NO_VIRTUAL_ID) {
+            sendVirtualAccessibilityEvent(
+                previous,
+                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED,
+            )
+        }
+        sendVirtualAccessibilityEvent(
+            virtualViewId,
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
+        )
+    }
+
+    private fun clearAccessibilityFocus(virtualViewId: Int): Boolean {
+        if (accessibilityFocusedVirtualId != virtualViewId) return false
+        accessibilityFocusedVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+        sendVirtualAccessibilityEvent(
+            virtualViewId,
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED,
+        )
+        return true
+    }
+
+    private fun clickAccessibilityAction(virtualViewId: Int, actionIndex: Int): Boolean {
+        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return false
+        if (action !in availableActions) return false
+        actions.onActionSelected(action)
+        sendVirtualAccessibilityEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+        return true
+    }
+
+    private fun updateHoveredAccessibilityAction(x: Float?, y: Float?) {
+        val actionIndex = if (x != null && y != null && isWheelAccessible()) {
+            val unit = unitSize()
+            if (unit <= 0f) {
+                null
+            } else {
+                QuickBallWheelAccessibility.actionAtPoint(
+                    x = x,
+                    y = y,
+                    centerX = semicircleCenterX(unit),
+                    centerY = height / 2f,
+                    side = dockSide,
+                    rotationDegrees = rotationDegrees,
+                    centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
+                    wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
+                    iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+                )
+            }
+        } else {
+            null
+        }
+        val nextVirtualId = actionIndex
+            ?.let { QuickBallWheelAccessibility.virtualIdForActionIndex(it) }
+            ?: QuickBallWheelAccessibility.NO_VIRTUAL_ID
+        if (nextVirtualId == hoveredVirtualId) return
+        val previous = hoveredVirtualId
+        hoveredVirtualId = nextVirtualId
+        if (previous != QuickBallWheelAccessibility.NO_VIRTUAL_ID) {
+            sendVirtualAccessibilityEvent(previous, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+        }
+        if (nextVirtualId != QuickBallWheelAccessibility.NO_VIRTUAL_ID) {
+            sendVirtualAccessibilityEvent(nextVirtualId, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        }
+    }
+
+    private fun notifyWheelAccessibilityChanged() {
+        clearStaleAccessibilityState()
+        if (!accessibilityManager.isEnabled) return
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        event.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+        event.packageName = context.packageName
+        event.className = QuickBallWheelView::class.java.name
+        event.setSource(this)
+        val parent = parent
+        if (parent != null) {
+            parent.requestSendAccessibilityEvent(this, event)
+        } else {
+            sendAccessibilityEventUnchecked(event)
+        }
+    }
+
+    private fun clearStaleAccessibilityState() {
+        val visibleIds = visibleAccessibilityActionIndices()
+            .mapNotNull { QuickBallWheelAccessibility.virtualIdForActionIndex(it) }
+            .toSet()
+        val focused = accessibilityFocusedVirtualId
+        if (focused != QuickBallWheelAccessibility.NO_VIRTUAL_ID && focused !in visibleIds) {
+            accessibilityFocusedVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+            sendVirtualAccessibilityEvent(
+                focused,
+                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED,
+            )
+        }
+        val hovered = hoveredVirtualId
+        if (hovered != QuickBallWheelAccessibility.NO_VIRTUAL_ID && hovered !in visibleIds) {
+            hoveredVirtualId = QuickBallWheelAccessibility.NO_VIRTUAL_ID
+            sendVirtualAccessibilityEvent(hovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+        }
+    }
+
+    private fun sendVirtualAccessibilityEvent(virtualViewId: Int, eventType: Int) {
+        if (!accessibilityManager.isEnabled) return
+        val actionIndex =
+            QuickBallWheelAccessibility.actionIndexForVirtualId(virtualViewId) ?: return
+        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return
+        val event = AccessibilityEvent.obtain(eventType)
+        event.packageName = context.packageName
+        event.className = Button::class.java.name
+        event.contentDescription = context.getString(action.labelRes)
+        event.setSource(this, virtualViewId)
+        val parent = parent
+        if (parent != null) {
+            parent.requestSendAccessibilityEvent(this, event)
+        } else {
+            sendAccessibilityEventUnchecked(event)
+        }
+    }
+
     private fun withAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
@@ -1052,5 +1350,76 @@ class QuickBallWheelView(
         const val SNAP_DURATION_MS = 160f
         const val MAX_TRANSITION_FRAME_STEP_MS = 40L
         const val MAX_IDLE_FRAME_STEP_MS = 250L
+    }
+}
+
+internal object QuickBallWheelAccessibility {
+    const val VIRTUAL_ID_BASE = 0x1000
+    const val NO_VIRTUAL_ID = Int.MIN_VALUE
+
+    fun virtualIdForActionIndex(actionIndex: Int): Int? =
+        if (actionIndex in 0 until QuickBallWheelGeometry.ACTION_COUNT) {
+            VIRTUAL_ID_BASE + actionIndex
+        } else {
+            null
+        }
+
+    fun actionIndexForVirtualId(virtualViewId: Int): Int? {
+        val actionIndex = virtualViewId - VIRTUAL_ID_BASE
+        return actionIndex.takeIf { it in 0 until QuickBallWheelGeometry.ACTION_COUNT }
+    }
+
+    fun visibleActionIndices(
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+    ): List<Int> = QuickBallWheelGeometry.visibleActions(side, rotationDegrees)
+        .map { it.index }
+
+    fun actionAtPoint(
+        x: Float,
+        y: Float,
+        centerX: Float,
+        centerY: Float,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        centerRadius: Float,
+        wheelRadius: Float,
+        iconRadius: Float,
+    ): Int? = QuickBallWheelGeometry.hitTest(
+        x = x,
+        y = y,
+        centerX = centerX,
+        centerY = centerY,
+        side = side,
+        rotationDegrees = rotationDegrees,
+        centerRadius = centerRadius,
+        wheelRadius = wheelRadius,
+        iconRadius = iconRadius,
+    ).takeIf { it.zone == QuickBallWheelTouchZone.ACTION_ICON }?.actionIndex
+
+    fun actionBounds(
+        actionIndex: Int,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+        iconRadius: Float,
+    ): QuickBallRect? {
+        if (actionIndex !in visibleActionIndices(side, rotationDegrees)) return null
+        val position = QuickBallWheelGeometry.iconPosition(
+            actionIndex = actionIndex,
+            rotationDegrees = rotationDegrees,
+            side = side,
+            centerX = centerX,
+            centerY = centerY,
+            radius = radius,
+        )
+        return QuickBallRect(
+            left = position.x - iconRadius,
+            top = position.y - iconRadius,
+            right = position.x + iconRadius,
+            bottom = position.y + iconRadius,
+        )
     }
 }
