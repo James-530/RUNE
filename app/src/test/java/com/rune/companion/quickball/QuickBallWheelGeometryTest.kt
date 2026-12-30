@@ -76,13 +76,20 @@ class QuickBallWheelGeometryTest {
     }
 
     @Test
-    fun snapRotation_selectsNearestWheelSlot() {
+    fun snapRotation_selectsNearestSlotPageRest() {
         assertEquals(0f, QuickBallWheelGeometry.snapRotation(10f), 0.001f)
-        assertEquals(36f, QuickBallWheelGeometry.snapRotation(24f), 0.001f)
-        assertEquals(36f, QuickBallWheelGeometry.snapRotation(50f), 0.001f)
-        assertEquals(72f, QuickBallWheelGeometry.snapRotation(71f), 0.001f)
-        assertEquals(-72f, QuickBallWheelGeometry.snapRotation(-71f), 0.001f)
+        assertEquals(0f, QuickBallWheelGeometry.snapRotation(24f), 0.001f)
+        assertEquals(0f, QuickBallWheelGeometry.snapRotation(50f), 0.001f)
+        assertEquals(0f, QuickBallWheelGeometry.snapRotation(71f), 0.001f)
+        assertEquals(-180f, QuickBallWheelGeometry.snapRotation(100f), 0.001f)
         assertEquals(-180f, QuickBallWheelGeometry.snapRotation(170f), 0.001f)
+        assertEquals(-180f, QuickBallWheelGeometry.snapRotation(-100f), 0.001f)
+        assertEquals(0f, QuickBallWheelGeometry.snapRotation(-71f), 0.001f)
+        assertEquals(
+            0f,
+            QuickBallWheelGeometry.snapRotation(170f, QuickBallAction.wheelOrder.take(5)),
+            0.001f,
+        )
     }
 
     @Test
@@ -186,8 +193,8 @@ class QuickBallWheelGeometryTest {
                 QuickBallAction.HOME,
                 QuickBallAction.BACK,
                 QuickBallAction.RECENTS,
-                QuickBallAction.OPEN_RUNE,
-                QuickBallAction.HIDE_QUICK_BALL,
+                QuickBallAction.POWER_MENU,
+                QuickBallAction.LOCK_SCREEN,
             ),
             rest.map { it.action },
         )
@@ -199,7 +206,7 @@ class QuickBallWheelGeometryTest {
         )
 
         val rotating = QuickBallWheelGeometry.visibleActions(QuickBallDockSide.RIGHT, 12f)
-        val partial = rotating.firstOrNull { it.index == 2 }
+        val partial = rotating.firstOrNull { it.action == QuickBallAction.LOCK_SCREEN }
         assertTrue(partial != null)
         assertTrue(partial!!.alpha > 0f && partial.alpha < 1f)
         assertEquals(
@@ -215,33 +222,57 @@ class QuickBallWheelGeometryTest {
     }
 
     @Test
-    fun rotation_cyclesAllTenActionsThroughSemicircleFocus() {
-        val rightFocused = mutableListOf<QuickBallAction>()
-        val leftFocused = mutableListOf<QuickBallAction>()
-        val rightVisible = mutableSetOf<Int>()
-        val leftVisible = mutableSetOf<Int>()
-        for (step in 0 until QuickBallWheelGeometry.ACTION_COUNT) {
-            val rightRotation = -step * QuickBallWheelGeometry.SLOT_STEP_DEG
-            val leftRotation = step * QuickBallWheelGeometry.SLOT_STEP_DEG
-            rightFocused += QuickBallWheelGeometry.focusedAction(
-                QuickBallDockSide.RIGHT,
-                rightRotation,
+    fun swipeRotation_switchesBetweenSlotPagesInBothDirections() {
+        val slots = QuickBallSlotRules.defaultSlots()
+        val pageOne = QuickBallAction.wheelOrder.take(5)
+        val pageTwo = QuickBallAction.wheelOrder.drop(5)
+        for (side in QuickBallDockSide.entries) {
+            assertEquals(
+                pageOne,
+                QuickBallWheelGeometry.visibleActions(side, 0f).map { it.action },
             )
-            leftFocused += QuickBallWheelGeometry.focusedAction(
-                QuickBallDockSide.LEFT,
-                leftRotation,
+            assertEquals(
+                pageTwo,
+                QuickBallWheelGeometry.visibleActions(side, -180f).map { it.action },
             )
-            rightVisible += QuickBallWheelGeometry
-                .visibleActions(QuickBallDockSide.RIGHT, rightRotation)
-                .map { it.index }
-            leftVisible += QuickBallWheelGeometry
-                .visibleActions(QuickBallDockSide.LEFT, leftRotation)
-                .map { it.index }
+            assertEquals(
+                pageTwo,
+                QuickBallWheelGeometry.visibleActions(side, 180f).map { it.action },
+            )
+            assertEquals(
+                0f,
+                QuickBallWheelGeometry.swipeTargetRotation(0f, 4f, slots),
+                0.001f,
+            )
+            assertEquals(
+                QuickBallAction.SCREENSHOT,
+                QuickBallWheelGeometry.focusedAction(
+                    side,
+                    QuickBallWheelGeometry.swipeTargetRotation(0f, 30f, slots),
+                ),
+            )
+            assertEquals(
+                QuickBallAction.SCREENSHOT,
+                QuickBallWheelGeometry.focusedAction(
+                    side,
+                    QuickBallWheelGeometry.swipeTargetRotation(0f, -30f, slots),
+                ),
+            )
+            assertEquals(
+                QuickBallAction.RECENTS,
+                QuickBallWheelGeometry.focusedAction(
+                    side,
+                    QuickBallWheelGeometry.swipeTargetRotation(-180f, -150f, slots),
+                ),
+            )
+            assertEquals(
+                QuickBallAction.RECENTS,
+                QuickBallWheelGeometry.focusedAction(
+                    side,
+                    QuickBallWheelGeometry.swipeTargetRotation(-180f, 150f, slots),
+                ),
+            )
         }
-        assertEquals(QuickBallAction.wheelOrder, rightFocused)
-        assertEquals(QuickBallAction.wheelOrder, leftFocused)
-        assertEquals((0 until 10).toSet(), rightVisible)
-        assertEquals((0 until 10).toSet(), leftVisible)
     }
 
     @Test
@@ -295,31 +326,31 @@ class QuickBallWheelGeometryTest {
         assertEquals(-90f, QuickBallWheelGeometry.inwardAnchorAngleDegrees(QuickBallDockSide.RIGHT), 0.001f)
         assertEquals(90f, QuickBallWheelGeometry.inwardAnchorAngleDegrees(QuickBallDockSide.LEFT), 0.001f)
         assertEquals(
-            -90f,
+            -162f,
             QuickBallWheelGeometry.actionAngleDegrees(0, QuickBallDockSide.RIGHT, 0f),
             0.001f,
         )
         assertEquals(
-            90f,
+            162f,
             QuickBallWheelGeometry.actionAngleDegrees(0, QuickBallDockSide.LEFT, 0f),
             0.001f,
         )
         assertEquals(
-            36f,
+            -36f,
             QuickBallWheelGeometry.relativeAngleDegrees(1, QuickBallDockSide.RIGHT, 0f),
             0.001f,
         )
         assertEquals(
-            -36f,
+            36f,
             QuickBallWheelGeometry.relativeAngleDegrees(1, QuickBallDockSide.LEFT, 0f),
             0.001f,
         )
-        assertEquals(QuickBallAction.HOME, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, 0f))
-        assertEquals(QuickBallAction.BACK, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, -36f))
-        assertEquals(QuickBallAction.HIDE_QUICK_BALL, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, 36f))
-        assertEquals(QuickBallAction.HOME, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, 0f))
-        assertEquals(QuickBallAction.BACK, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, 36f))
-        assertEquals(QuickBallAction.HIDE_QUICK_BALL, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, -36f))
+        assertEquals(QuickBallAction.RECENTS, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, 0f))
+        assertEquals(QuickBallAction.BACK, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, 36f))
+        assertEquals(QuickBallAction.POWER_MENU, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.RIGHT, -36f))
+        assertEquals(QuickBallAction.RECENTS, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, 0f))
+        assertEquals(QuickBallAction.BACK, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, -36f))
+        assertEquals(QuickBallAction.POWER_MENU, QuickBallWheelGeometry.focusedAction(QuickBallDockSide.LEFT, 36f))
     }
 
     @Test
@@ -401,7 +432,7 @@ class QuickBallWheelGeometryTest {
         val rightCenterX = QuickBallWheelGeometry.centerXForWindow(width, QuickBallDockSide.RIGHT, 1f)
         val rotatedHit = QuickBallWheelGeometry.hitTest(
             rightCenterX - radius, centerY, rightCenterX, centerY,
-            QuickBallDockSide.RIGHT, -36f, centerRadius, radius, iconRadius,
+            QuickBallDockSide.RIGHT, 36f, centerRadius, radius, iconRadius,
         )
         assertEquals(QuickBallWheelTouchZone.ACTION_ICON, rotatedHit.zone)
         assertEquals(1, rotatedHit.actionIndex)

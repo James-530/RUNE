@@ -197,6 +197,56 @@ class QuickBallWheelAccessibilityTest {
     }
 
     @Test
+    fun slotPages_exposeOnlyTheCurrentPageAccessibilityNodeSet() {
+        val slots = QuickBallSlotRules.defaultSlots()
+        val centerX = QuickBallWheelGeometry.centerXForWindow(width, side, 1f)
+        assertEquals(
+            (0 until 5).toList(),
+            QuickBallWheelAccessibility.visibleActionIndicesForSlots(side, 0f, slots),
+        )
+        assertEquals(
+            (5 until 10).toList(),
+            QuickBallWheelAccessibility.visibleActionIndicesForSlots(side, -180f, slots),
+        )
+        assertNull(
+            QuickBallWheelAccessibility.actionBoundsForSlots(
+                actionIndex = 5,
+                side = side,
+                rotationDegrees = 0f,
+                centerX = centerX,
+                centerY = centerY,
+                radius = radius,
+                iconRadius = iconRadius,
+                slots = slots,
+            ),
+        )
+        val centerPosition = QuickBallWheelGeometry.iconPositionForSlots(
+            actionIndex = 7,
+            rotationDegrees = -180f,
+            side = side,
+            centerX = centerX,
+            centerY = centerY,
+            radius = radius,
+            slots = slots,
+        )
+        assertEquals(
+            7,
+            QuickBallWheelAccessibility.actionAtPointForSlots(
+                x = centerPosition.x,
+                y = centerPosition.y,
+                centerX = centerX,
+                centerY = centerY,
+                side = side,
+                rotationDegrees = -180f,
+                centerRadius = centerRadius,
+                wheelRadius = radius,
+                iconRadius = iconRadius,
+                slots = slots,
+            ),
+        )
+    }
+
+    @Test
     fun emptySelection_exposesNoAccessibilityActions() {
         val enabled = emptyList<QuickBallAction>()
         assertTrue(QuickBallWheelAccessibility.visibleActionIndices(side, 0f, enabled).isEmpty())

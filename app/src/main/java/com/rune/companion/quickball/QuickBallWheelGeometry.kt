@@ -80,10 +80,10 @@ object QuickBallWheelGeometry {
     const val BASE_WIDTH_DP = 180f
     const val BASE_HEIGHT_DP = 276f
     const val ACTION_COUNT = 10
-    const val SLOT_STEP_DEG = 360f / ACTION_COUNT
-    private const val MAX_VISIBLE_ACTIONS = 5
+    const val SLOT_STEP_DEG = 36f
     const val VISIBLE_HALF_ARC_DEG = 90f
     const val FADE_START_DEG = 72f
+    const val SLOT_SWIPE_THRESHOLD_DEG = 10f
     const val CENTER_INSET_DP = 42f
     const val CENTER_ZONE_DP = 42f
     const val WHEEL_RADIUS_DP = 108f
@@ -91,21 +91,39 @@ object QuickBallWheelGeometry {
     const val CHARACTER_HEIGHT_DP = 96f
     const val WHEEL_GUIDE_RADIUS_DP = WHEEL_RADIUS_DP
 
-    /** The semicircle window fits five slots at the approved 36° step. */
+    private data class SlotEntry(
+        val index: Int,
+        val action: QuickBallAction,
+        val pageIndex: Int,
+        val localAngleDegrees: Float,
+    )
+
+    /** Items within a slot keep the approved 36-degree spacing. */
     fun slotStepDegrees(actionCount: Int): Float = SLOT_STEP_DEG
 
-    /** Rotation is only meaningful when there are hidden actions to reveal. */
-    fun canRotate(actionCount: Int): Boolean = actionCount > MAX_VISIBLE_ACTIONS
+    /** Rotation is only enabled when at least two slot pages exist. */
+    fun canRotate(actionCount: Int): Boolean = actionCount > QuickBallSlotRules.SLOT_CAPACITY
 
-    /** Index of the enabled action sitting at the inward anchor for this rotation. */
-    fun carouselOffset(
-        rotationDegrees: Float,
-        actionCount: Int,
-        side: QuickBallDockSide,
-    ): Int {
-        if (actionCount <= 0) return 0
-        val steps = round(rotationDegrees / SLOT_STEP_DEG).toInt()
-        return Math.floorMod(if (side == QuickBallDockSide.RIGHT) -steps else steps, actionCount)
+    fun canRotatePages(pageCount: Int): Boolean = pageCount > 1
+
+    fun pageStepDegrees(pageCount: Int): Float =
+        if (pageCount <= 1) 0f else 360f / pageCount
+
+    fun pageForRotation(rotationDegrees: Float, pageCount: Int): Int {
+        if (pageCount <= 1) return 0
+        val step = pageStepDegrees(pageCount)
+        val page = round(-rotationDegrees / step).toInt()
+        return Math.floorMod(page, pageCount)
+    }
+
+    fun restRotationForPage(pageIndex: Int, pageCount: Int): Float {
+        if (pageCount <= 1) return 0f
+        return normalizeAngle(-Math.floorMod(pageIndex, pageCount) * pageStepDegrees(pageCount))
+    }
+
+    private fun nearestEquivalentAngle(currentDegrees: Float, targetDegrees: Float): Float {
+        val turns = round((currentDegrees - targetDegrees) / 360f)
+        return targetDegrees + turns * 360f
     }
 
     fun normalizeAngle(degrees: Float): Float {
@@ -137,10 +155,55 @@ object QuickBallWheelGeometry {
     fun snapRotation(
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): Float = snapRotationForSlots(
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun snapRotationForSlots(
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
     ): Float {
-        if (!canRotate(enabledActions.size)) return 0f
-        val snapped = round(rotationDegrees / SLOT_STEP_DEG) * SLOT_STEP_DEG
-        return normalizeAngle(snapped)
+        val pageCount = slots.size
+        if (pageCount <= 1) return 0f
+        val normalized = normalizeAngle(rotationDegrees)
+        var best = restRotationForPage(0, pageCount)
+        var bestDistance = abs(shortestAngleDelta(normalized, best))
+        for (page in 1 until pageCount) {
+            val candidate = restRotationForPage(page, pageCount)
+            val distance = abs(shortestAngleDelta(normalized, candidate))
+            if (distance < bestDistance) {
+                best = candidate
+                bestDistance = distance
+            }
+        }
+        return best
+    }
+
+    /**
+     * Chooses the snap target for one swipe gesture. A drag past the threshold
+     * advances or reverses one slot page; smaller drags settle back on the
+     * page where the gesture started.
+     */
+    fun swipeTargetRotation(
+        rotationAtGestureStartDegrees: Float,
+        currentRotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): Float {
+        val pageCount = slots.size
+        if (pageCount <= 1) return 0f
+        val startRotation = normalizeAngle(rotationAtGestureStartDegrees)
+        val currentRotation = normalizeAngle(currentRotationDegrees)
+        val startPage = pageForRotation(startRotation, pageCount)
+        val dragDelta = shortestAngleDelta(startRotation, currentRotation)
+        val targetPage = if (abs(dragDelta) >= SLOT_SWIPE_THRESHOLD_DEG) {
+            val direction = if (dragDelta > 0f) 1 else -1
+            Math.floorMod(startPage + direction, pageCount)
+        } else {
+            startPage
+        }
+        val targetRest = restRotationForPage(targetPage, pageCount)
+        return nearestEquivalentAngle(currentRotation, targetRest)
     }
 
     fun centerXForWindow(
@@ -156,22 +219,42 @@ object QuickBallWheelGeometry {
     fun inwardAnchorAngleDegrees(side: QuickBallDockSide): Float =
         if (side == QuickBallDockSide.RIGHT) -90f else 90f
 
-    fun actionAngleDegrees(
-        actionIndex: Int,
+    private fun buildEntries(slots: List<List<QuickBallAction>>): List<SlotEntry> {
+        val entries = mutableListOf<SlotEntry>()
+        var flatIndex = 0
+        slots.forEachIndexed { pageIndex, page ->
+            val count = page.size
+            page.forEachIndexed { itemIndex, action ->
+                val localAngle = if (count <= 1) {
+                    0f
+                } else {
+                    (itemIndex - (count - 1) / 2f) * SLOT_STEP_DEG
+                }
+                entries += SlotEntry(
+                    index = flatIndex++,
+                    action = action,
+                    pageIndex = pageIndex,
+                    localAngleDegrees = localAngle,
+                )
+            }
+        }
+        return entries
+    }
+
+    private fun relativeAngleForEntry(
+        entry: SlotEntry,
         side: QuickBallDockSide,
         rotationDegrees: Float,
-        enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): Float = if (enabledActions.size == ACTION_COUNT) {
+        pageCount: Int,
+    ): Float {
         val direction = if (side == QuickBallDockSide.RIGHT) 1f else -1f
-        normalizeAngle(
-            inwardAnchorAngleDegrees(side) +
-                direction * Math.floorMod(actionIndex, ACTION_COUNT) * SLOT_STEP_DEG +
-                rotationDegrees,
-        )
-    } else {
-        normalizeAngle(
-            inwardAnchorAngleDegrees(side) +
-                relativeAngleDegrees(actionIndex, side, rotationDegrees, enabledActions),
+        val pageOffset = if (pageCount > 1) {
+            entry.pageIndex * pageStepDegrees(pageCount)
+        } else {
+            0f
+        }
+        return normalizeAngle(
+            direction * entry.localAngleDegrees + pageOffset + rotationDegrees,
         )
     }
 
@@ -180,17 +263,44 @@ object QuickBallWheelGeometry {
         side: QuickBallDockSide,
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): Float = if (enabledActions.size == ACTION_COUNT) {
-        val direction = if (side == QuickBallDockSide.RIGHT) 1f else -1f
-        normalizeAngle(
-            direction * Math.floorMod(actionIndex, ACTION_COUNT) * SLOT_STEP_DEG + rotationDegrees,
-        )
-    } else {
-        visibleActions(side, rotationDegrees, enabledActions)
-            .firstOrNull { it.index == actionIndex }
-            ?.relativeAngleDegrees
-            ?: 0f
+    ): Float = relativeAngleDegreesForSlots(
+        actionIndex,
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun relativeAngleDegreesForSlots(
+        actionIndex: Int,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): Float {
+        val entry = buildEntries(slots).firstOrNull { it.index == actionIndex } ?: return 0f
+        return relativeAngleForEntry(entry, side, rotationDegrees, slots.size)
     }
+
+    fun actionAngleDegrees(
+        actionIndex: Int,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): Float = actionAngleDegreesForSlots(
+        actionIndex,
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun actionAngleDegreesForSlots(
+        actionIndex: Int,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): Float = normalizeAngle(
+        inwardAnchorAngleDegrees(side) +
+            relativeAngleDegreesForSlots(actionIndex, side, rotationDegrees, slots),
+    )
 
     fun visibilityAlpha(relativeAngleDegrees: Float): Float {
         val absolute = abs(relativeAngleDegrees)
@@ -202,46 +312,39 @@ object QuickBallWheelGeometry {
     }
 
     /**
-     * Full ten-action wheel keeps smooth continuous rotation and edge fading.
-     * Reduced selections use five fixed visible slots populated by consecutive
-     * enabled actions, so no empty slot can ever appear.
+     * Shows the actions of the slot page currently facing the semicircle.
+     * Empty positions are skipped so they never render or receive touches.
      */
     fun visibleActions(
         side: QuickBallDockSide,
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): List<QuickBallVisibleAction> = visibleActionsForSlots(
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun visibleActionsForSlots(
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
     ): List<QuickBallVisibleAction> {
-        val count = enabledActions.size
-        if (count == 0) return emptyList()
-        if (count == ACTION_COUNT) {
-            return (0 until ACTION_COUNT).mapNotNull { actionIndex ->
-                val relative = relativeAngleDegrees(actionIndex, side, rotationDegrees)
-                val alpha = visibilityAlpha(relative)
-                if (alpha <= 0f) {
-                    null
-                } else {
-                    QuickBallVisibleAction(
-                        index = actionIndex,
-                        action = enabledActions[actionIndex],
-                        relativeAngleDegrees = relative,
-                        alpha = alpha,
-                    )
-                }
+        if (slots.isEmpty()) return emptyList()
+        val entries = buildEntries(slots)
+        return entries.mapNotNull { entry ->
+            val relative = relativeAngleForEntry(entry, side, rotationDegrees, slots.size)
+            val alpha = visibilityAlpha(relative)
+            if (alpha <= 0f) {
+                null
+            } else {
+                QuickBallVisibleAction(
+                    index = entry.index,
+                    action = entry.action,
+                    relativeAngleDegrees = relative,
+                    alpha = alpha,
+                )
             }
-        }
-        val visibleCount = minOf(count, MAX_VISIBLE_ACTIONS)
-        val startStep = -(visibleCount / 2)
-        val direction = if (side == QuickBallDockSide.RIGHT) 1 else -1
-        val offset = carouselOffset(rotationDegrees, count, side)
-        return (startStep until startStep + visibleCount).map { step ->
-            val relative = step * SLOT_STEP_DEG
-            val enabledIndex = Math.floorMod(offset + direction * step, count)
-            QuickBallVisibleAction(
-                index = enabledIndex,
-                action = enabledActions[enabledIndex],
-                relativeAngleDegrees = relative,
-                alpha = visibilityAlpha(relative),
-            )
         }
     }
 
@@ -249,27 +352,59 @@ object QuickBallWheelGeometry {
         side: QuickBallDockSide,
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): Int {
-        val count = enabledActions.size
-        if (count == 0) return -1
-        if (count == ACTION_COUNT) {
-            val steps = round(rotationDegrees / SLOT_STEP_DEG).toInt()
-            return if (side == QuickBallDockSide.RIGHT) {
-                Math.floorMod(-steps, ACTION_COUNT)
-            } else {
-                Math.floorMod(steps, ACTION_COUNT)
-            }
-        }
-        return carouselOffset(rotationDegrees, count, side)
-    }
+    ): Int = focusedActionIndexForSlots(
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun focusedActionIndexForSlots(
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): Int = visibleActionsForSlots(side, rotationDegrees, slots)
+        .minWithOrNull(
+            compareBy<QuickBallVisibleAction> { abs(it.relativeAngleDegrees) }
+                .thenBy { it.index },
+        )
+        ?.index
+        ?: -1
 
     fun focusedAction(
         side: QuickBallDockSide,
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): QuickBallAction =
-        enabledActions.getOrNull(focusedActionIndex(side, rotationDegrees, enabledActions))
-            ?: QuickBallAction.HOME
+    ): QuickBallAction = focusedActionForSlots(
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun focusedActionForSlots(
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): QuickBallAction {
+        val index = focusedActionIndexForSlots(side, rotationDegrees, slots)
+        return QuickBallSlotRules.allAssigned(slots).getOrNull(index) ?: QuickBallAction.HOME
+    }
+
+    private fun pointForRelativeAngle(
+        relativeAngleDegrees: Float,
+        side: QuickBallDockSide,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+    ): QuickBallPoint {
+        val angleDegrees = normalizeAngle(
+            inwardAnchorAngleDegrees(side) + relativeAngleDegrees,
+        )
+        val radians = Math.toRadians(angleDegrees.toDouble())
+        return QuickBallPoint(
+            x = centerX + (sin(radians) * radius).toFloat(),
+            y = centerY - (cos(radians) * radius).toFloat(),
+        )
+    }
 
     fun iconPosition(
         actionIndex: Int,
@@ -279,18 +414,32 @@ object QuickBallWheelGeometry {
         centerY: Float,
         radius: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): QuickBallPoint = iconPositionForSlots(
+        actionIndex = actionIndex,
+        rotationDegrees = rotationDegrees,
+        side = side,
+        centerX = centerX,
+        centerY = centerY,
+        radius = radius,
+        slots = QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun iconPositionForSlots(
+        actionIndex: Int,
+        rotationDegrees: Float,
+        side: QuickBallDockSide,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+        slots: List<List<QuickBallAction>>,
     ): QuickBallPoint {
-        val angleDegrees = actionAngleDegrees(
+        val relative = relativeAngleDegreesForSlots(
             actionIndex,
             side,
             rotationDegrees,
-            enabledActions,
+            slots,
         )
-        val radians = Math.toRadians(angleDegrees.toDouble())
-        return QuickBallPoint(
-            x = centerX + (sin(radians) * radius).toFloat(),
-            y = centerY - (cos(radians) * radius).toFloat(),
-        )
+        return pointForRelativeAngle(relative, side, centerX, centerY, radius)
     }
 
     fun hitTest(
@@ -304,18 +453,40 @@ object QuickBallWheelGeometry {
         wheelRadius: Float,
         iconRadius: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): QuickBallWheelHit = hitTestForSlots(
+        x = x,
+        y = y,
+        centerX = centerX,
+        centerY = centerY,
+        side = side,
+        rotationDegrees = rotationDegrees,
+        centerRadius = centerRadius,
+        wheelRadius = wheelRadius,
+        iconRadius = iconRadius,
+        slots = QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun hitTestForSlots(
+        x: Float,
+        y: Float,
+        centerX: Float,
+        centerY: Float,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        centerRadius: Float,
+        wheelRadius: Float,
+        iconRadius: Float,
+        slots: List<List<QuickBallAction>>,
     ): QuickBallWheelHit {
         var nearest: QuickBallVisibleAction? = null
         var nearestDistance = Float.MAX_VALUE
-        for (visible in visibleActions(side, rotationDegrees, enabledActions)) {
-            val icon = iconPosition(
-                actionIndex = visible.index,
-                rotationDegrees = rotationDegrees,
-                side = side,
-                centerX = centerX,
-                centerY = centerY,
-                radius = wheelRadius,
-                enabledActions = enabledActions,
+        for (visible in visibleActionsForSlots(side, rotationDegrees, slots)) {
+            val icon = pointForRelativeAngle(
+                visible.relativeAngleDegrees,
+                side,
+                centerX,
+                centerY,
+                wheelRadius,
             )
             val iconDx = x - icon.x
             val iconDy = y - icon.y

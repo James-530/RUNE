@@ -445,10 +445,9 @@ class QuickBallService : Service() {
         )
 
         val view = QuickBallWheelView(this, overlay.orbSizePx, dockSide, wheelActions)
-        val enabledList = QuickBallItemSelection.orderedWheelActions(
-            QuickBallItemsController.refresh(this),
-        )
-        view.setEnabledActions(enabledList)
+        val slots = QuickBallItemsController.refresh(this)
+        val enabledList = QuickBallSlotRules.allAssigned(slots)
+        view.setSlots(slots)
         view.setAvailableActions(
             enabledList.filter { isActionAvailable(it) }.toSet(),
         )
@@ -730,11 +729,10 @@ class QuickBallService : Service() {
     }
 
     private fun refreshWheelItemSelection() {
-        val enabledList = QuickBallItemSelection.orderedWheelActions(
-            QuickBallItemsController.refresh(this),
-        )
+        val slots = QuickBallItemsController.refresh(this)
         wheelView?.let { view ->
-            view.setEnabledActions(enabledList)
+            val enabledList = QuickBallSlotRules.allAssigned(slots)
+            view.setSlots(slots)
             view.setAvailableActions(
                 enabledList.filter { isActionAvailable(it) }.toSet(),
             )

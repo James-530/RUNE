@@ -15,68 +15,85 @@ class QuickBallWheelFilteredGeometryTest {
     private val centerY = QuickBallWheelGeometry.BASE_HEIGHT_DP / 2f
 
     @Test
-    fun allTenEnabled_keepsApproved36DegreeGeometry() {
-        assertEquals(36f, QuickBallWheelGeometry.slotStepDegrees(10), 0.001f)
-        assertEquals(
-            QuickBallWheelGeometry.visibleActions(side, 0f),
-            QuickBallWheelGeometry.visibleActions(side, 0f, QuickBallAction.wheelOrder),
-        )
-    }
-
-    @Test
-    fun fiveOrFewerEnabled_showAllEnabledAndCannotRotate() {
+    fun fiveOrFewerEnabled_haveOneSlotAndCannotRotate() {
         for (count in 1..5) {
             val enabled = QuickBallAction.wheelOrder.take(count)
+            assertEquals(1, QuickBallSlotRules.pagesFromFlat(enabled).size)
             assertFalse(QuickBallWheelGeometry.canRotate(count))
             assertEquals(0f, QuickBallWheelGeometry.snapRotation(-54f, enabled), 0.001f)
             for (dockSide in QuickBallDockSide.entries) {
                 val visible = QuickBallWheelGeometry.visibleActions(dockSide, 0f, enabled)
                 assertEquals("count=$count", count, visible.size)
-                assertEquals(enabled.toSet(), visible.map { it.action }.toSet())
+                assertEquals(enabled, visible.map { it.action })
             }
         }
     }
 
     @Test
-    fun sixEnabled_swipeRevealsHiddenActionWithoutEmptySlots() {
-        val enabled = listOf(
-            QuickBallAction.HOME,
-            QuickBallAction.BACK,
-            QuickBallAction.RECENTS,
-            QuickBallAction.VOLUME_DOWN,
-            QuickBallAction.OPEN_RUNE,
-            QuickBallAction.VOLUME_UP,
-        )
+    fun sixEnabled_hasTwoSlotsAndSwipeShowsSecondSlotWithoutPlaceholders() {
+        val enabled = QuickBallAction.wheelOrder.take(6)
+        val slots = QuickBallSlotRules.pagesFromFlat(enabled)
+        assertEquals(2, slots.size)
+        assertEquals(enabled.take(5), slots[0])
+        assertEquals(enabled.drop(5), slots[1])
         assertTrue(QuickBallWheelGeometry.canRotate(enabled.size))
-        val atRest = QuickBallWheelGeometry.visibleActions(side, 0f, enabled)
-        assertEquals(5, atRest.size)
-        val hiddenAtRest = enabled.toSet() - atRest.map { it.action }.toSet()
-        assertEquals(setOf(QuickBallAction.VOLUME_DOWN), hiddenAtRest)
 
-        val afterSwipe = QuickBallWheelGeometry.visibleActions(side, -36f, enabled)
-        assertEquals(5, afterSwipe.size)
-        assertTrue(hiddenAtRest.all { it in afterSwipe.map { visible -> visible.action } })
-        assertTrue(afterSwipe.all { it.action in enabled })
-        assertEquals(4, afterSwipe.map { it.action }.toSet().intersect(atRest.map { it.action }.toSet()).size)
+        val firstSlot = QuickBallWheelGeometry.visibleActions(side, 0f, enabled)
+        assertEquals(enabled.take(5), firstSlot.map { it.action })
+
+        val secondSlot = QuickBallWheelGeometry.visibleActions(side, -180f, enabled)
+        assertEquals(listOf(QuickBallAction.VOLUME_UP), secondSlot.map { it.action })
+        assertEquals(0f, secondSlot.single().relativeAngleDegrees, 0.001f)
     }
 
     @Test
-    fun fiveOrMoreEnabled_alwaysShowFiveDistinctEnabledActionsAcrossRotation() {
-        for (count in 5..10) {
+    fun allCounts_haveExpectedSlotCountAndRotationAvailability() {
+        for (count in 0..QuickBallAction.wheelOrder.size) {
             val enabled = QuickBallAction.wheelOrder.take(count)
-            for (dockSide in QuickBallDockSide.entries) {
-                for (step in -count..count) {
-                    val visible = QuickBallWheelGeometry.visibleActions(
-                        dockSide,
-                        step * QuickBallWheelGeometry.SLOT_STEP_DEG,
-                        enabled,
-                    )
-                    assertEquals("count=$count step=$step", 5, visible.size)
-                    assertEquals(5, visible.map { it.action }.toSet().size)
-                    assertTrue(visible.all { it.action in enabled })
-                }
-            }
+            val slots = QuickBallSlotRules.pagesFromFlat(enabled)
+            val expectedSlots = if (count == 0) 0 else (count + 4) / 5
+            assertEquals("count=$count", expectedSlots, slots.size)
+            assertEquals("count=$count", count > 5, QuickBallWheelGeometry.canRotate(count))
+            assertTrue(slots.all { it.size in 1..QuickBallSlotRules.SLOT_CAPACITY })
+            assertTrue(slots.all { it.size <= 5 })
         }
+    }
+
+    @Test
+    fun tenEnabled_hasTwoSlotsOfFiveWithNoEmptyIcons() {
+        val slots = QuickBallSlotRules.defaultSlots()
+        assertEquals(2, slots.size)
+        assertEquals(QuickBallAction.wheelOrder.take(5), slots[0])
+        assertEquals(QuickBallAction.wheelOrder.drop(5), slots[1])
+        for (dockSide in QuickBallDockSide.entries) {
+            val first = QuickBallWheelGeometry.visibleActions(dockSide, 0f)
+            val second = QuickBallWheelGeometry.visibleActions(dockSide, -180f)
+            assertEquals(5, first.size)
+            assertEquals(5, second.size)
+            assertEquals(slots[0], first.map { it.action })
+            assertEquals(slots[1], second.map { it.action })
+            assertTrue(first.all { it.alpha == 1f })
+            assertTrue(second.all { it.alpha == 1f })
+            assertTrue((first.map { it.action } intersect second.map { it.action }.toSet()).isEmpty())
+        }
+    }
+
+    @Test
+    fun customSlotMembership_isRenderedPerSlot() {
+        val slots = listOf(
+            listOf(QuickBallAction.HOME, QuickBallAction.OPEN_RUNE, QuickBallAction.VOLUME_UP),
+            listOf(
+                QuickBallAction.SCREENSHOT,
+                QuickBallAction.VOLUME_DOWN,
+                QuickBallAction.HIDE_QUICK_BALL,
+            ),
+        )
+        val first = QuickBallWheelGeometry.visibleActionsForSlots(side, 0f, slots)
+        val second = QuickBallWheelGeometry.visibleActionsForSlots(side, -180f, slots)
+        assertEquals(slots[0], first.map { it.action })
+        assertEquals(slots[1], second.map { it.action })
+        assertEquals(listOf(-36f, 0f, 36f), first.map { it.relativeAngleDegrees })
+        assertEquals(listOf(-36f, 0f, 36f), second.map { it.relativeAngleDegrees })
     }
 
     @Test
@@ -100,20 +117,29 @@ class QuickBallWheelFilteredGeometryTest {
     }
 
     @Test
-    fun disabledActionPosition_cannotReceiveAnIconTap() {
-        val enabled = listOf(QuickBallAction.HOME, QuickBallAction.OPEN_RUNE)
-        val emptySlotPosition = QuickBallWheelGeometry.iconPosition(
-            actionIndex = 2,
+    fun hiddenSlotAction_cannotReceiveAnIconTapUntilItsSlotIsShown() {
+        val slots = QuickBallSlotRules.defaultSlots()
+        val secondSlotRestPosition = QuickBallWheelGeometry.iconPositionForSlots(
+            actionIndex = 5,
+            rotationDegrees = -180f,
+            side = side,
+            centerX = centerX,
+            centerY = centerY,
+            radius = QuickBallWheelGeometry.WHEEL_RADIUS_DP,
+            slots = slots,
+        )
+        val hiddenPosition = QuickBallWheelGeometry.iconPositionForSlots(
+            actionIndex = 5,
             rotationDegrees = 0f,
             side = side,
             centerX = centerX,
             centerY = centerY,
             radius = QuickBallWheelGeometry.WHEEL_RADIUS_DP,
-            enabledActions = QuickBallAction.wheelOrder,
+            slots = slots,
         )
-        val hit = QuickBallWheelGeometry.hitTest(
-            x = emptySlotPosition.x,
-            y = emptySlotPosition.y,
+        val hiddenHit = QuickBallWheelGeometry.hitTestForSlots(
+            x = hiddenPosition.x,
+            y = hiddenPosition.y,
             centerX = centerX,
             centerY = centerY,
             side = side,
@@ -121,8 +147,23 @@ class QuickBallWheelFilteredGeometryTest {
             centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP,
             wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP,
             iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP,
-            enabledActions = enabled,
+            slots = slots,
         )
-        assertEquals(QuickBallWheelTouchZone.WHEEL, hit.zone)
+        assertTrue(hiddenHit.actionIndex != 5)
+
+        val visibleHit = QuickBallWheelGeometry.hitTestForSlots(
+            x = secondSlotRestPosition.x,
+            y = secondSlotRestPosition.y,
+            centerX = centerX,
+            centerY = centerY,
+            side = side,
+            rotationDegrees = -180f,
+            centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP,
+            wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP,
+            iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP,
+            slots = slots,
+        )
+        assertEquals(QuickBallWheelTouchZone.ACTION_ICON, visibleHit.zone)
+        assertEquals(5, visibleHit.actionIndex)
     }
 }

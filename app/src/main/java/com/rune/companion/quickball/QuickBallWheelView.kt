@@ -125,10 +125,13 @@ class QuickBallWheelView(
     private var characterFrames: List<Bitmap> = emptyList()
     private var fallbackCharacterBitmap: Bitmap? = null
     private var availableActions: Set<QuickBallAction> = QuickBallAction.wheelOrder.toSet()
+    private var slotPages: List<List<QuickBallAction>> =
+        QuickBallSlotRules.pagesFromFlat(QuickBallAction.wheelOrder)
     private var enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder
     private var dockSide = side
 
     private var rotationDegrees = 0f
+    private var rotationAtRotateStart = 0f
     private var snapActive = false
     private var snapStartRotation = 0f
     private var snapTargetRaw = 0f
@@ -233,16 +236,22 @@ class QuickBallWheelView(
         notifyWheelAccessibilityChanged()
     }
 
-    fun setEnabledActions(actions: List<QuickBallAction>) {
-        if (enabledActions == actions) return
-        enabledActions = actions
+    fun setSlots(slots: List<List<QuickBallAction>>) {
+        val sanitized = QuickBallSlotRules.sanitizeSlots(slots)
+        if (slotPages == sanitized) return
+        slotPages = sanitized
+        enabledActions = QuickBallSlotRules.allAssigned(sanitized)
         snapActive = false
-        rotationDegrees = QuickBallWheelGeometry.snapRotation(rotationDegrees, enabledActions)
+        rotationDegrees = QuickBallWheelGeometry.snapRotationForSlots(rotationDegrees, slotPages)
         invalidate()
         notifyWheelAccessibilityChanged()
     }
 
-    private fun canRotate(): Boolean = QuickBallWheelGeometry.canRotate(enabledActions.size)
+    fun setEnabledActions(actions: List<QuickBallAction>) {
+        setSlots(QuickBallSlotRules.pagesFromFlat(actions))
+    }
+
+    private fun canRotate(): Boolean = QuickBallWheelGeometry.canRotatePages(slotPages.size)
 
     fun setDockSide(side: QuickBallDockSide) {
         if (dockSide != side) {
@@ -380,7 +389,7 @@ class QuickBallWheelView(
             downX,
             downY,
         )
-        val hit = QuickBallWheelGeometry.hitTest(
+        val hit = QuickBallWheelGeometry.hitTestForSlots(
             x = downX,
             y = downY,
             centerX = centerX,
@@ -390,7 +399,7 @@ class QuickBallWheelView(
             centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
             wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
             iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
-            enabledActions = enabledActions,
+            slots = slotPages,
         )
         pendingZone = hit.zone
         pendingActionIndex = hit.actionIndex
@@ -424,6 +433,7 @@ class QuickBallWheelView(
             when (detected) {
                 QuickBallWheelGestureMode.MENU_DRAG -> actions.onMenuDragStart()
                 QuickBallWheelGestureMode.ROTATE -> {
+                    rotationAtRotateStart = rotationDegrees
                     val unit = unitSize()
                     previousPointerAngle = QuickBallWheelGeometry.pointerAngle(
                         semicircleCenterX(unit),
@@ -562,10 +572,14 @@ class QuickBallWheelView(
     private fun startSnapRotation() {
         if (!canRotate()) {
             rotationDegrees = 0f
+            invalidate()
             return
         }
-        val step = QuickBallWheelGeometry.slotStepDegrees(enabledActions.size)
-        val targetRaw = (rotationDegrees / step).roundToInt() * step
+        val targetRaw = QuickBallWheelGeometry.swipeTargetRotation(
+            rotationAtGestureStartDegrees = rotationAtRotateStart,
+            currentRotationDegrees = rotationDegrees,
+            slots = slotPages,
+        )
         snapStartRotation = rotationDegrees
         snapTargetRaw = targetRaw
         snapElapsedMs = 0f
@@ -752,25 +766,25 @@ class QuickBallWheelView(
         val iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit
         val drawableSize = 20f * unit
         val halfIcon = drawableSize / 2f
-        val focusedIndex = QuickBallWheelGeometry.focusedActionIndex(
+        val focusedIndex = QuickBallWheelGeometry.focusedActionIndexForSlots(
             dockSide,
             rotationDegrees,
-            enabledActions,
+            slotPages,
         )
 
-        for (visible in QuickBallWheelGeometry.visibleActions(
+        for (visible in QuickBallWheelGeometry.visibleActionsForSlots(
             dockSide,
             rotationDegrees,
-            enabledActions,
+            slotPages,
         )) {
-            val position = QuickBallWheelGeometry.iconPosition(
+            val position = QuickBallWheelGeometry.iconPositionForSlots(
                 actionIndex = visible.index,
                 rotationDegrees = rotationDegrees,
                 side = dockSide,
                 centerX = centerX,
                 centerY = centerY,
                 radius = radius,
-                enabledActions = enabledActions,
+                slots = slotPages,
             )
             val available = visible.action in availableActions
             val focused = visible.index == focusedIndex
@@ -1172,10 +1186,10 @@ class QuickBallWheelView(
 
     private fun visibleAccessibilityActionIndices(): List<Int> =
         if (isWheelAccessible()) {
-            QuickBallWheelAccessibility.visibleActionIndices(
+            QuickBallWheelAccessibility.visibleActionIndicesForSlots(
                 dockSide,
                 rotationDegrees,
-                enabledActions,
+                slotPages,
             )
         } else {
             emptyList()
@@ -1201,7 +1215,7 @@ class QuickBallWheelView(
             QuickBallWheelAccessibility.virtualIdForActionIndex(actionIndex) ?: return null
         val unit = unitSize()
         if (unit <= 0f) return null
-        val bounds = QuickBallWheelAccessibility.actionBounds(
+        val bounds = QuickBallWheelAccessibility.actionBoundsForSlots(
             actionIndex = actionIndex,
             side = dockSide,
             rotationDegrees = rotationDegrees,
@@ -1209,6 +1223,7 @@ class QuickBallWheelView(
             centerY = height / 2f,
             radius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
             iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+            slots = slotPages,
         ) ?: return null
         val viewBounds = Rect(
             bounds.left.roundToInt().coerceIn(0, width),
@@ -1287,7 +1302,7 @@ class QuickBallWheelView(
             if (unit <= 0f) {
                 null
             } else {
-                QuickBallWheelAccessibility.actionAtPoint(
+                QuickBallWheelAccessibility.actionAtPointForSlots(
                     x = x,
                     y = y,
                     centerX = semicircleCenterX(unit),
@@ -1297,7 +1312,7 @@ class QuickBallWheelView(
                     centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
                     wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
                     iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
-                    enabledActions = enabledActions,
+                    slots = slotPages,
                 )
             }
         } else {
@@ -1404,7 +1419,18 @@ internal object QuickBallWheelAccessibility {
         side: QuickBallDockSide,
         rotationDegrees: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): List<Int> = QuickBallWheelGeometry.visibleActions(side, rotationDegrees, enabledActions)
+    ): List<Int> = visibleActionIndicesForSlots(
+        side,
+        rotationDegrees,
+        QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun visibleActionIndicesForSlots(
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        slots: List<List<QuickBallAction>>,
+    ): List<Int> = QuickBallWheelGeometry
+        .visibleActionsForSlots(side, rotationDegrees, slots)
         .map { it.index }
 
     fun actionAtPoint(
@@ -1418,7 +1444,7 @@ internal object QuickBallWheelAccessibility {
         wheelRadius: Float,
         iconRadius: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
-    ): Int? = QuickBallWheelGeometry.hitTest(
+    ): Int? = actionAtPointForSlots(
         x = x,
         y = y,
         centerX = centerX,
@@ -1428,7 +1454,31 @@ internal object QuickBallWheelAccessibility {
         centerRadius = centerRadius,
         wheelRadius = wheelRadius,
         iconRadius = iconRadius,
-        enabledActions = enabledActions,
+        slots = QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun actionAtPointForSlots(
+        x: Float,
+        y: Float,
+        centerX: Float,
+        centerY: Float,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        centerRadius: Float,
+        wheelRadius: Float,
+        iconRadius: Float,
+        slots: List<List<QuickBallAction>>,
+    ): Int? = QuickBallWheelGeometry.hitTestForSlots(
+        x = x,
+        y = y,
+        centerX = centerX,
+        centerY = centerY,
+        side = side,
+        rotationDegrees = rotationDegrees,
+        centerRadius = centerRadius,
+        wheelRadius = wheelRadius,
+        iconRadius = iconRadius,
+        slots = slots,
     ).takeIf { it.zone == QuickBallWheelTouchZone.ACTION_ICON }?.actionIndex
 
     fun actionBounds(
@@ -1440,16 +1490,36 @@ internal object QuickBallWheelAccessibility {
         radius: Float,
         iconRadius: Float,
         enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): QuickBallRect? = actionBoundsForSlots(
+        actionIndex = actionIndex,
+        side = side,
+        rotationDegrees = rotationDegrees,
+        centerX = centerX,
+        centerY = centerY,
+        radius = radius,
+        iconRadius = iconRadius,
+        slots = QuickBallSlotRules.pagesFromFlat(enabledActions),
+    )
+
+    fun actionBoundsForSlots(
+        actionIndex: Int,
+        side: QuickBallDockSide,
+        rotationDegrees: Float,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+        iconRadius: Float,
+        slots: List<List<QuickBallAction>>,
     ): QuickBallRect? {
-        if (actionIndex !in visibleActionIndices(side, rotationDegrees, enabledActions)) return null
-        val position = QuickBallWheelGeometry.iconPosition(
+        if (actionIndex !in visibleActionIndicesForSlots(side, rotationDegrees, slots)) return null
+        val position = QuickBallWheelGeometry.iconPositionForSlots(
             actionIndex = actionIndex,
             rotationDegrees = rotationDegrees,
             side = side,
             centerX = centerX,
             centerY = centerY,
             radius = radius,
-            enabledActions = enabledActions,
+            slots = slots,
         )
         return QuickBallRect(
             left = position.x - iconRadius,
