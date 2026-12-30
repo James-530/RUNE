@@ -1,11 +1,13 @@
 package com.rune.companion.quickball
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickBallWheelAccessibilityTest {
+    private val side = QuickBallDockSide.RIGHT
     private val width = QuickBallWheelGeometry.BASE_WIDTH_DP
     private val height = QuickBallWheelGeometry.BASE_HEIGHT_DP
     private val centerY = height / 2f
@@ -156,6 +158,58 @@ class QuickBallWheelAccessibilityTest {
                 centerRadius = centerRadius,
                 wheelRadius = radius,
                 iconRadius = iconRadius,
+            ),
+        )
+    }
+
+    @Test
+    fun filteredEnabledActions_onlyExposeEnabledVirtualIndicesAndBounds() {
+        val enabled = listOf(QuickBallAction.HOME, QuickBallAction.VOLUME_UP)
+        val visible = QuickBallWheelAccessibility.visibleActionIndices(side, 0f, enabled)
+        assertTrue(visible.isNotEmpty())
+        assertTrue(visible.all { it < enabled.size })
+        assertFalse(visible.contains(2))
+
+        val homePosition = QuickBallWheelGeometry.iconPosition(
+            actionIndex = 0,
+            rotationDegrees = 0f,
+            side = side,
+            centerX = QuickBallWheelGeometry.centerXForWindow(width, side, 1f),
+            centerY = centerY,
+            radius = radius,
+            enabledActions = enabled,
+        )
+        assertEquals(
+            0,
+            QuickBallWheelAccessibility.actionAtPoint(
+                x = homePosition.x,
+                y = homePosition.y,
+                centerX = QuickBallWheelGeometry.centerXForWindow(width, side, 1f),
+                centerY = centerY,
+                side = side,
+                rotationDegrees = 0f,
+                centerRadius = centerRadius,
+                wheelRadius = radius,
+                iconRadius = iconRadius,
+                enabledActions = enabled,
+            ),
+        )
+    }
+
+    @Test
+    fun emptySelection_exposesNoAccessibilityActions() {
+        val enabled = emptyList<QuickBallAction>()
+        assertTrue(QuickBallWheelAccessibility.visibleActionIndices(side, 0f, enabled).isEmpty())
+        assertNull(
+            QuickBallWheelAccessibility.actionBounds(
+                actionIndex = 0,
+                side = side,
+                rotationDegrees = 0f,
+                centerX = QuickBallWheelGeometry.centerXForWindow(width, side, 1f),
+                centerY = centerY,
+                radius = radius,
+                iconRadius = iconRadius,
+                enabledActions = enabled,
             ),
         )
     }

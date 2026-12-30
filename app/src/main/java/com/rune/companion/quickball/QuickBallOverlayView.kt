@@ -414,61 +414,93 @@ class QuickBallOverlayView(
                 MotionEvent.ACTION_DOWN -> {
                     val pointerIndex = event.actionIndex
                     val pointerId = event.getPointerId(pointerIndex)
+                    activePointerId = pointerId
+                    downRawX = rawX(event, pointerIndex)
+                    downRawY = rawY(event, pointerIndex)
+                    dragging = false
+                    movedBeyondSlop = false
                     pressed = true
                     invalidate()
-                    swipeRecognizer.onDown(
-                        pointerId,
-                        rawX(event, pointerIndex),
-                        rawY(event, pointerIndex),
-                    )
+                    swipeRecognizer.onDown(pointerId, downRawX, downRawY)
+                    actions.onOrbPressed(event.downTime)
                     return true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val pointerId = swipeRecognizer.activePointerId ?: return true
+                    val pointerId = activePointerId ?: return true
                     val pointerIndex = event.findPointerIndex(pointerId)
                     if (pointerIndex < 0) {
                         cancelMinimizedGesture()
                         return true
                     }
-                    swipeRecognizer.onMove(
-                        pointerId,
-                        rawX(event, pointerIndex),
-                        rawY(event, pointerIndex),
-                        QuickBallDockingGeometry.edgeSwipeDirection(
-                            side = minimizedSide,
-                            towardEdge = false,
-                        ),
-                    )
-                    if (swipeRecognizer.isRecognized && pressed) {
+                    val rawX = rawX(event, pointerIndex)
+                    val rawY = rawY(event, pointerIndex)
+                    val dx = rawX - downRawX
+                    val dy = rawY - downRawY
+                    if (!swipeRecognizer.isRecognized) {
+                        swipeRecognizer.onMove(
+                            pointerId,
+                            rawX,
+                            rawY,
+                            QuickBallDockingGeometry.edgeSwipeDirection(
+                                side = minimizedSide,
+                                towardEdge = false,
+                            ),
+                        )
+                    }
+                    if (swipeRecognizer.isRecognized) {
+                        if (pressed) {
+                            pressed = false
+                            invalidate()
+                        }
+                        return true
+                    }
+                    if (!movedBeyondSlop && dx * dx + dy * dy > touchSlop * touchSlop) {
+                        movedBeyondSlop = true
+                    }
+                    if (movedBeyondSlop && !dragging) {
+                        swipeRecognizer.cancel(pointerId)
                         pressed = false
+                        dragging = true
                         invalidate()
+                        actions.onOrbDragStart()
+                    }
+                    if (dragging) {
+                        actions.onOrbDrag(dx, dy)
                     }
                     return true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    val pointerId = swipeRecognizer.activePointerId ?: return true
+                    val pointerId = activePointerId ?: return true
                     val pointerIndex = event.actionIndex
                     if (event.getPointerId(pointerIndex) != pointerId) {
                         cancelMinimizedGesture()
                         return true
                     }
+                    val rawX = rawX(event, pointerIndex)
+                    val rawY = rawY(event, pointerIndex)
+                    val dx = rawX - downRawX
+                    val dy = rawY - downRawY
                     val result = swipeRecognizer.onUp(
                         pointerId,
-                        rawX(event, pointerIndex),
-                        rawY(event, pointerIndex),
+                        rawX,
+                        rawY,
                         QuickBallDockingGeometry.edgeSwipeDirection(
                             side = minimizedSide,
                             towardEdge = false,
                         ),
                     )
+                    val wasDragging = dragging
+                    activePointerId = null
+                    dragging = false
+                    movedBeyondSlop = false
                     pressed = false
                     invalidate()
-                    if (result.confirmed) {
-                        actions.onOrbRestoreRequested()
-                    } else if (!result.movedBeyondTouchSlop) {
-                        performClick()
+                    when {
+                        result.confirmed -> actions.onOrbRestoreRequested()
+                        wasDragging -> actions.onOrbDragEnd()
+                        dx * dx + dy * dy <= touchSlop * touchSlop -> performClick()
                     }
                     return true
                 }
@@ -480,7 +512,7 @@ class QuickBallOverlayView(
 
                 MotionEvent.ACTION_POINTER_UP -> {
                     val pointerIndex = event.actionIndex
-                    if (event.getPointerId(pointerIndex) == swipeRecognizer.activePointerId) {
+                    if (event.getPointerId(pointerIndex) == activePointerId) {
                         cancelMinimizedGesture()
                     }
                     return true
@@ -503,9 +535,14 @@ class QuickBallOverlayView(
         }
 
         private fun cancelMinimizedGesture() {
+            val wasDragging = dragging
             swipeRecognizer.cancel()
+            activePointerId = null
+            dragging = false
+            movedBeyondSlop = false
             pressed = false
             invalidate()
+            if (wasDragging) actions.onOrbDragEnd()
         }
 
         private fun rawX(event: MotionEvent, pointerIndex: Int): Float =
@@ -525,7 +562,7 @@ class QuickBallOverlayView(
         override fun performClick(): Boolean {
             super.performClick()
             if (isMinimized) {
-                actions.onOrbRestoreRequested()
+                actions.onOrbTap()
             } else {
                 hasLastTap = false
                 cancelPendingSingleTap()

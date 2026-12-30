@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -25,6 +27,7 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.rune.companion.MainActivity
 import com.rune.companion.R
 import com.rune.companion.RuneApplication
@@ -68,6 +71,7 @@ class QuickBallService : Service() {
     private var character: QuickBallCharacter? = null
     private var screenshotPending = false
     private var destroyed = false
+    private lateinit var itemsReceiver: BroadcastReceiver
 
     private val wheelActions = object : QuickBallWheelView.Actions {
         override fun onActionSelected(action: QuickBallAction) {
@@ -162,20 +166,26 @@ class QuickBallService : Service() {
 
     private val overlayActions = object : QuickBallOverlayView.Actions {
         override fun onOrbPressed(downTime: Long) {
-            if (orbMinimized) return
             finishOrbSnap()
             orbTouchDownTime = downTime
             orbDragStartPosition = orbPosition
         }
 
         override fun onOrbDragStart() {
-            if (orbMinimized) return
             cancelOrbSnap()
             orbDragStartPosition = orbPosition
         }
 
         override fun onOrbDrag(dx: Float, dy: Float) {
-            if (orbMinimized) return
+            if (orbMinimized) {
+                val overlay = overlayView ?: return
+                val maxY = (safeArea.bottom - overlay.orbSizePx).coerceAtLeast(safeArea.top)
+                orbPosition = orbPosition.copy(
+                    y = (orbDragStartPosition.y + dy).coerceIn(safeArea.top, maxY),
+                )
+                applyOrbWindowState(overlay, updateLayout = true)
+                return
+            }
             moveOrb(
                 QuickBallPoint(
                     orbDragStartPosition.x + dx,
@@ -185,13 +195,24 @@ class QuickBallService : Service() {
         }
 
         override fun onOrbDragEnd() {
-            if (orbMinimized) return
+            if (orbMinimized) {
+                val overlay = overlayView ?: return
+                positionFraction = QuickBallDockingGeometry.dockedFraction(
+                    side = dockSide,
+                    positionY = orbPosition.y,
+                    orbSize = overlay.orbSizePx,
+                    safeArea = safeArea,
+                )
+                positionStore.save(positionFraction)
+                return
+            }
             dockOrbToNearest()
         }
 
         override fun onOrbTap() {
             if (orbMinimized) {
                 restoreOrb()
+                openWheel()
                 return
             }
             if (orbTouchDownTime == lastOutsideTouchDownTime) return
@@ -215,6 +236,18 @@ class QuickBallService : Service() {
         positionStore = QuickBallPositionStore(this)
         characterLoader = QuickBallCharacterLoader(this)
         screenshotSaver = QuickBallScreenshotSaver(this)
+        QuickBallItemsController.refresh(this)
+        itemsReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (!destroyed) refreshWheelItemSelection()
+            }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            itemsReceiver,
+            IntentFilter(QuickBallItemsController.ACTION_ITEMS_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         characterLoader.load { loaded ->
             character = loaded
             wheelView?.setCharacter(loaded)
@@ -267,6 +300,9 @@ class QuickBallService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        if (::itemsReceiver.isInitialized) {
+            runCatching { unregisterReceiver(itemsReceiver) }
+        }
         handler.removeCallbacksAndMessages(null)
         removeAllOverlays()
         characterLoader.release()
@@ -409,8 +445,12 @@ class QuickBallService : Service() {
         )
 
         val view = QuickBallWheelView(this, overlay.orbSizePx, dockSide, wheelActions)
+        val enabledList = QuickBallItemSelection.orderedWheelActions(
+            QuickBallItemsController.refresh(this),
+        )
+        view.setEnabledActions(enabledList)
         view.setAvailableActions(
-            QuickBallAction.wheelOrder.filter { isActionAvailable(it) }.toSet(),
+            enabledList.filter { isActionAvailable(it) }.toSet(),
         )
         character?.let { view.setCharacter(it) }
         val params = WindowManager.LayoutParams(
@@ -687,6 +727,18 @@ class QuickBallService : Service() {
         val animator = snapAnimator
         snapAnimator = null
         animator?.end()
+    }
+
+    private fun refreshWheelItemSelection() {
+        val enabledList = QuickBallItemSelection.orderedWheelActions(
+            QuickBallItemsController.refresh(this),
+        )
+        wheelView?.let { view ->
+            view.setEnabledActions(enabledList)
+            view.setAvailableActions(
+                enabledList.filter { isActionAvailable(it) }.toSet(),
+            )
+        }
     }
 
     private fun isActionAvailable(action: QuickBallAction): Boolean =

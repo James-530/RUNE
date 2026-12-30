@@ -81,6 +81,28 @@ class RuneAppNavigationTest {
     }
 
     @Test
+    fun quickBallItemsNavigation_isSecondarySettingsScreenAndBackClosesIt() {
+        val settings = RuneAppNavigationState(selectedDestination = RuneDestination.Settings)
+        val items = settings.openQuickBallItems()
+
+        assertTrue(items.backEnabled)
+        assertEquals(RuneDestination.Settings, items.selectedDestination)
+        assertEquals(RuneSecondaryScreen.QUICK_BALL_ITEMS, items.secondaryScreen)
+        assertEquals(settings, items.onBack())
+        assertFalse(items.closeQuickBallItems().showQuickBallItems)
+    }
+
+    @Test
+    fun quickBallItems_isMutuallyExclusiveWithOtherSecondaryScreens() {
+        val items = RuneAppNavigationState().openQuickBallItems()
+        val customization = items.openCustomization()
+
+        assertFalse(customization.showQuickBallItems)
+        assertEquals(RuneSecondaryScreen.CUSTOMIZATION, customization.secondaryScreen)
+        assertFalse(items.selectDestination(RuneDestination.Settings).showQuickBallItems)
+    }
+
+    @Test
     fun backFromNonHomeDestination_returnsHome() {
         val progression = RuneAppNavigationState(
             selectedDestination = RuneDestination.Progression,

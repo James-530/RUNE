@@ -44,6 +44,7 @@ import com.rune.companion.ui.navigation.RuneDestination
 import com.rune.companion.ui.navigation.RuneSecondaryScreen
 import com.rune.companion.ui.progression.RuneProgressionScreen
 import com.rune.companion.ui.quests.RuneQuestsScreen
+import com.rune.companion.ui.settings.RuneQuickBallItemsScreen
 import com.rune.companion.ui.settings.RuneSettingsScreen
 import com.rune.companion.ui.theme.RuneAbyss
 import com.rune.companion.ui.theme.RuneCyan
@@ -57,15 +58,18 @@ fun RuneApp() {
     var selectedDestination by rememberSaveable { mutableStateOf(RuneDestination.Home) }
     var showAchievements by rememberSaveable { mutableStateOf(false) }
     var showCustomization by rememberSaveable { mutableStateOf(false) }
+    var showQuickBallItems by rememberSaveable { mutableStateOf(false) }
     val navigation = RuneAppNavigationState(
         selectedDestination = selectedDestination,
         showAchievements = showAchievements,
         showCustomization = showCustomization,
+        showQuickBallItems = showQuickBallItems,
     )
     val applyNavigation: (RuneAppNavigationState) -> Unit = { next ->
         selectedDestination = next.selectedDestination
         showAchievements = next.showAchievements
         showCustomization = next.showCustomization
+        showQuickBallItems = next.showQuickBallItems
     }
     BackHandler(enabled = navigation.backEnabled) {
         navigation.onBack()?.let(applyNavigation)
@@ -102,6 +106,12 @@ fun RuneApp() {
                         onBackFromCustomization = {
                             applyNavigation(navigation.closeCustomization())
                         },
+                        onOpenQuickBallItems = {
+                            applyNavigation(navigation.openQuickBallItems())
+                        },
+                        onBackFromQuickBallItems = {
+                            applyNavigation(navigation.closeQuickBallItems())
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
@@ -129,6 +139,12 @@ fun RuneApp() {
                         onBackFromCustomization = {
                             applyNavigation(navigation.closeCustomization())
                         },
+                        onOpenQuickBallItems = {
+                            applyNavigation(navigation.openQuickBallItems())
+                        },
+                        onBackFromQuickBallItems = {
+                            applyNavigation(navigation.closeQuickBallItems())
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -153,6 +169,8 @@ private fun RuneDestinationContent(
     onBackFromAchievements: () -> Unit,
     onOpenCustomization: () -> Unit,
     onBackFromCustomization: () -> Unit,
+    onOpenQuickBallItems: () -> Unit,
+    onBackFromQuickBallItems: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (navigation.secondaryScreen) {
@@ -172,6 +190,14 @@ private fun RuneDestinationContent(
             return
         }
 
+        RuneSecondaryScreen.QUICK_BALL_ITEMS -> {
+            RuneQuickBallItemsScreen(
+                onBack = onBackFromQuickBallItems,
+                modifier = modifier,
+            )
+            return
+        }
+
         null -> Unit
     }
     when (navigation.selectedDestination) {
@@ -185,7 +211,10 @@ private fun RuneDestinationContent(
             onOpenAchievements = onOpenAchievements,
             modifier = modifier,
         )
-        RuneDestination.Settings -> RuneSettingsScreen(modifier = modifier)
+        RuneDestination.Settings -> RuneSettingsScreen(
+            modifier = modifier,
+            onOpenQuickBallItems = onOpenQuickBallItems,
+        )
     }
 }
 

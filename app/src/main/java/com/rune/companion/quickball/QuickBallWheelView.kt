@@ -125,6 +125,7 @@ class QuickBallWheelView(
     private var characterFrames: List<Bitmap> = emptyList()
     private var fallbackCharacterBitmap: Bitmap? = null
     private var availableActions: Set<QuickBallAction> = QuickBallAction.wheelOrder.toSet()
+    private var enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder
     private var dockSide = side
 
     private var rotationDegrees = 0f
@@ -231,6 +232,17 @@ class QuickBallWheelView(
         invalidate()
         notifyWheelAccessibilityChanged()
     }
+
+    fun setEnabledActions(actions: List<QuickBallAction>) {
+        if (enabledActions == actions) return
+        enabledActions = actions
+        snapActive = false
+        rotationDegrees = QuickBallWheelGeometry.snapRotation(rotationDegrees, enabledActions)
+        invalidate()
+        notifyWheelAccessibilityChanged()
+    }
+
+    private fun canRotate(): Boolean = QuickBallWheelGeometry.canRotate(enabledActions.size)
 
     fun setDockSide(side: QuickBallDockSide) {
         if (dockSide != side) {
@@ -378,6 +390,7 @@ class QuickBallWheelView(
             centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
             wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
             iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+            enabledActions = enabledActions,
         )
         pendingZone = hit.zone
         pendingActionIndex = hit.actionIndex
@@ -401,7 +414,7 @@ class QuickBallWheelView(
 
         if (gestureMode == QuickBallWheelGestureMode.PENDING) {
             val detected = QuickBallWheelGestureRules.dragModeFor(
-                zone = pendingZone,
+                zone = if (canRotate()) pendingZone else QuickBallWheelTouchZone.MENU_MOVE,
                 dx = rawDx,
                 dy = rawDy,
                 touchSlop = gestureLockDistance,
@@ -487,7 +500,7 @@ class QuickBallWheelView(
                 when (tapResult) {
                     QuickBallWheelTapResult.EXECUTE_ACTION -> {
                         val action = actionIndex
-                            ?.let { QuickBallAction.wheelOrder.getOrNull(it) }
+                            ?.let { enabledActions.getOrNull(it) }
                         if (action != null) {
                             if (action in availableActions) {
                                 actions.onActionSelected(action)
@@ -547,8 +560,12 @@ class QuickBallWheelView(
         }
 
     private fun startSnapRotation() {
-        val targetRaw = (rotationDegrees / QuickBallWheelGeometry.SLOT_STEP_DEG).roundToInt() *
-            QuickBallWheelGeometry.SLOT_STEP_DEG
+        if (!canRotate()) {
+            rotationDegrees = 0f
+            return
+        }
+        val step = QuickBallWheelGeometry.slotStepDegrees(enabledActions.size)
+        val targetRaw = (rotationDegrees / step).roundToInt() * step
         snapStartRotation = rotationDegrees
         snapTargetRaw = targetRaw
         snapElapsedMs = 0f
@@ -735,9 +752,17 @@ class QuickBallWheelView(
         val iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit
         val drawableSize = 20f * unit
         val halfIcon = drawableSize / 2f
-        val focusedIndex = QuickBallWheelGeometry.focusedActionIndex(dockSide, rotationDegrees)
+        val focusedIndex = QuickBallWheelGeometry.focusedActionIndex(
+            dockSide,
+            rotationDegrees,
+            enabledActions,
+        )
 
-        for (visible in QuickBallWheelGeometry.visibleActions(dockSide, rotationDegrees)) {
+        for (visible in QuickBallWheelGeometry.visibleActions(
+            dockSide,
+            rotationDegrees,
+            enabledActions,
+        )) {
             val position = QuickBallWheelGeometry.iconPosition(
                 actionIndex = visible.index,
                 rotationDegrees = rotationDegrees,
@@ -745,6 +770,7 @@ class QuickBallWheelView(
                 centerX = centerX,
                 centerY = centerY,
                 radius = radius,
+                enabledActions = enabledActions,
             )
             val available = visible.action in availableActions
             val focused = visible.index == focusedIndex
@@ -774,7 +800,7 @@ class QuickBallWheelView(
             )
             canvas.drawCircle(position.x, position.y, iconRadius, iconStrokePaint)
 
-            val drawable = iconDrawables[visible.index]
+            val drawable = iconDrawables[visible.action.ordinal]
             drawable.setBounds(
                 (position.x - halfIcon).roundToInt(),
                 (position.y - halfIcon).roundToInt(),
@@ -1146,7 +1172,11 @@ class QuickBallWheelView(
 
     private fun visibleAccessibilityActionIndices(): List<Int> =
         if (isWheelAccessible()) {
-            QuickBallWheelAccessibility.visibleActionIndices(dockSide, rotationDegrees)
+            QuickBallWheelAccessibility.visibleActionIndices(
+                dockSide,
+                rotationDegrees,
+                enabledActions,
+            )
         } else {
             emptyList()
         }
@@ -1166,7 +1196,7 @@ class QuickBallWheelView(
 
     private fun createActionAccessibilityNodeInfo(actionIndex: Int): AccessibilityNodeInfo? {
         if (!isActionAccessible(actionIndex)) return null
-        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return null
+        val action = enabledActions.getOrNull(actionIndex) ?: return null
         val virtualViewId =
             QuickBallWheelAccessibility.virtualIdForActionIndex(actionIndex) ?: return null
         val unit = unitSize()
@@ -1244,7 +1274,7 @@ class QuickBallWheelView(
     }
 
     private fun clickAccessibilityAction(virtualViewId: Int, actionIndex: Int): Boolean {
-        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return false
+        val action = enabledActions.getOrNull(actionIndex) ?: return false
         if (action !in availableActions) return false
         actions.onActionSelected(action)
         sendVirtualAccessibilityEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
@@ -1267,6 +1297,7 @@ class QuickBallWheelView(
                     centerRadius = QuickBallWheelGeometry.CENTER_ZONE_DP * unit,
                     wheelRadius = QuickBallWheelGeometry.WHEEL_RADIUS_DP * unit,
                     iconRadius = QuickBallWheelGeometry.ICON_RADIUS_DP * unit,
+                    enabledActions = enabledActions,
                 )
             }
         } else {
@@ -1325,7 +1356,7 @@ class QuickBallWheelView(
         if (!accessibilityManager.isEnabled) return
         val actionIndex =
             QuickBallWheelAccessibility.actionIndexForVirtualId(virtualViewId) ?: return
-        val action = QuickBallAction.wheelOrder.getOrNull(actionIndex) ?: return
+        val action = enabledActions.getOrNull(actionIndex) ?: return
         val event = AccessibilityEvent.obtain(eventType)
         event.packageName = context.packageName
         event.className = Button::class.java.name
@@ -1372,7 +1403,8 @@ internal object QuickBallWheelAccessibility {
     fun visibleActionIndices(
         side: QuickBallDockSide,
         rotationDegrees: Float,
-    ): List<Int> = QuickBallWheelGeometry.visibleActions(side, rotationDegrees)
+        enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
+    ): List<Int> = QuickBallWheelGeometry.visibleActions(side, rotationDegrees, enabledActions)
         .map { it.index }
 
     fun actionAtPoint(
@@ -1385,6 +1417,7 @@ internal object QuickBallWheelAccessibility {
         centerRadius: Float,
         wheelRadius: Float,
         iconRadius: Float,
+        enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
     ): Int? = QuickBallWheelGeometry.hitTest(
         x = x,
         y = y,
@@ -1395,6 +1428,7 @@ internal object QuickBallWheelAccessibility {
         centerRadius = centerRadius,
         wheelRadius = wheelRadius,
         iconRadius = iconRadius,
+        enabledActions = enabledActions,
     ).takeIf { it.zone == QuickBallWheelTouchZone.ACTION_ICON }?.actionIndex
 
     fun actionBounds(
@@ -1405,8 +1439,9 @@ internal object QuickBallWheelAccessibility {
         centerY: Float,
         radius: Float,
         iconRadius: Float,
+        enabledActions: List<QuickBallAction> = QuickBallAction.wheelOrder,
     ): QuickBallRect? {
-        if (actionIndex !in visibleActionIndices(side, rotationDegrees)) return null
+        if (actionIndex !in visibleActionIndices(side, rotationDegrees, enabledActions)) return null
         val position = QuickBallWheelGeometry.iconPosition(
             actionIndex = actionIndex,
             rotationDegrees = rotationDegrees,
@@ -1414,6 +1449,7 @@ internal object QuickBallWheelAccessibility {
             centerX = centerX,
             centerY = centerY,
             radius = radius,
+            enabledActions = enabledActions,
         )
         return QuickBallRect(
             left = position.x - iconRadius,

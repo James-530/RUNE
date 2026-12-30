@@ -45,15 +45,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
 import com.rune.companion.quickball.QuickBallController
+import com.rune.companion.quickball.QuickBallItemsController
 import com.rune.companion.ui.theme.RuneAbyss
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneViolet
 
 @Composable
-fun RuneSettingsScreen(modifier: Modifier = Modifier) {
+fun RuneSettingsScreen(
+    modifier: Modifier = Modifier,
+    onOpenQuickBallItems: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val enabledItems by QuickBallItemsController.enabled.collectAsState()
     var hasOverlayPermission by remember {
         mutableStateOf(QuickBallController.canDrawOverlays(context))
     }
@@ -73,6 +78,7 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                 hasOverlayPermission = overlayAllowed
                 canPostNotifications = QuickBallController.canPostNotifications(context)
                 hasAccessibilityAccess = QuickBallController.isAccessibilityEnabled(context)
+                QuickBallItemsController.refresh(context)
                 if (!overlayAllowed && QuickBallController.isRunning.value) {
                     QuickBallController.hide(context)
                 }
@@ -256,6 +262,27 @@ fun RuneSettingsScreen(modifier: Modifier = Modifier) {
                 ) {
                     Text(
                         text = stringResource(R.string.quick_ball_accessibility_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (enabledItems.isEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.quick_ball_items_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RuneCyan,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onOpenQuickBallItems,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = RuneCyan),
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_ball_items_button),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
