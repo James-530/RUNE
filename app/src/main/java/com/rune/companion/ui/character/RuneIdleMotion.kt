@@ -69,5 +69,17 @@ object RuneIdleMotion {
         return (minAlpha + (maxAlpha - minAlpha) * wave).toFloat()
     }
 
+    /** Slow, subtle horizontal gaze drift used only while ambient mode is active. */
+    fun gazeOffsetX(
+        timeMs: Long,
+        amplitude: Float = RuneStageSpec.AMBIENT_GAZE_AMPLITUDE,
+        periodMs: Long = RuneStageSpec.AMBIENT_GAZE_PERIOD_MS,
+        motionScale: Float = 1f,
+    ): Float {
+        if (amplitude == 0f || periodMs <= 0L || motionScale <= 0f) return 0f
+        val phase = floorMod(timeMs, periodMs).toDouble() / periodMs.toDouble()
+        return (amplitude * motionScale * sin(2.0 * PI * phase)).toFloat()
+    }
+
     private fun floorMod(value: Long, mod: Long): Long = ((value % mod) + mod) % mod
 }

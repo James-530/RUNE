@@ -25,10 +25,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rune.companion.ambient.AmbientController
 import com.rune.companion.behavior.RuneForegroundInput
 import com.rune.companion.bond.BondController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.quests.QuestEvent
+import com.rune.companion.rituals.DailyRitualController
 import com.rune.companion.ui.RuneApp
 import com.rune.companion.ui.character.RuneBehaviorHost
 import com.rune.companion.ui.character.RuneBehaviorViewModel
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        AmbientController.refresh(applicationContext)
         setContent {
             RuneTheme {
                 RuneBehaviorHost(controller = behaviorViewModel.controller) {
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (RuneApplication.recoveryBlocked) return
+        AmbientController.refresh(applicationContext)
         behaviorViewModel.controller.onForegroundInput(RuneForegroundInput.STARTED)
     }
 
@@ -89,7 +93,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (RuneApplication.recoveryBlocked) return
-        QuestController.recordEvent(applicationContext, QuestEvent.APP_OPENED)
+        AmbientController.refresh(applicationContext)
+        QuestController.recordEvent(
+            context = applicationContext,
+            event = QuestEvent.APP_OPENED,
+            onBehaviorEvent = behaviorViewModel.controller::publishEvent,
+        )
+        DailyRitualController.refresh(applicationContext)
         BondController.recordDailyVisit(
             context = applicationContext,
             onBehaviorEvent = behaviorViewModel.controller::publishEvent,

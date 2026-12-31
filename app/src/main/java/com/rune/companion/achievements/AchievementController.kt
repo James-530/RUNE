@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.rune.companion.behavior.RuneBehaviorEvent
 import com.rune.companion.behavior.RuneBehaviorEventType
+import com.rune.companion.memory.EchoArchiveController
+import com.rune.companion.memory.MemoryCatalog
+import com.rune.companion.memory.MemoryEntry
 import com.rune.companion.progression.ProgressionEngine
 import com.rune.companion.progression.ProgressionStateStore
 import com.rune.companion.quests.DailyQuestCatalog
@@ -11,6 +14,7 @@ import com.rune.companion.quests.QuestStateStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 
 data class AchievementsUiState(
     val loaded: Boolean = false,
@@ -54,6 +58,17 @@ object AchievementController {
             saved = result.saved,
             newlyUnlockedIds = result.newlyUnlockedIds,
         ).forEach { event -> onBehaviorEvent(event) }
+        if (result.saved && result.newlyUnlockedIds.isNotEmpty()) {
+            EchoArchiveController.recordAll(
+                context = appContext,
+                newMemories = achievementArchiveMemories(
+                    saved = result.saved,
+                    newlyUnlockedIds = result.newlyUnlockedIds,
+                    date = LocalDate.now().toString(),
+                    recordedAtEpochMillis = System.currentTimeMillis(),
+                ),
+            )
+        }
     }
 
     fun reload(context: Context) {
@@ -81,6 +96,25 @@ object AchievementController {
             totalCount = items.size,
         )
     }
+}
+
+internal fun achievementArchiveMemories(
+    saved: Boolean,
+    newlyUnlockedIds: Set<String>,
+    date: String,
+    recordedAtEpochMillis: Long,
+): List<MemoryEntry> {
+    if (!saved || newlyUnlockedIds.isEmpty() || date.isBlank()) return emptyList()
+    return AchievementCatalog.achievements
+        .map { it.id }
+        .filter { it in newlyUnlockedIds }
+        .map { id ->
+            MemoryCatalog.achievementUnlocked(
+                date = date,
+                achievementId = id,
+                recordedAtEpochMillis = recordedAtEpochMillis,
+            )
+        }
 }
 
 internal fun achievementUnlockedBehaviorEvents(

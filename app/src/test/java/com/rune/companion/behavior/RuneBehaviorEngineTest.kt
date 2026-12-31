@@ -36,19 +36,37 @@ class RuneBehaviorEngineTest {
     @Test
     fun eventPolicy_matchesApprovedExpressionAndPriorityTable() {
         val expected = mapOf(
-            RuneBehaviorEventType.ForegroundGreeting to (RuneExpression.Curious to 6),
-            RuneBehaviorEventType.LevelUp to (RuneExpression.Surprised to 5),
-            RuneBehaviorEventType.AchievementUnlocked to (RuneExpression.Happy to 4),
-            RuneBehaviorEventType.BondMilestone to (RuneExpression.Happy to 3),
-            RuneBehaviorEventType.QuestClaimed to (RuneExpression.Happy to 2),
-            RuneBehaviorEventType.CustomizationChanged to (RuneExpression.Curious to 1),
-            RuneBehaviorEventType.SubtleIdleMoment to (RuneExpression.Thinking to 0),
-            RuneBehaviorEventType.AwarenessMoment to (RuneExpression.Curious to -1),
+            RuneBehaviorEventType.ForegroundGreeting to (RuneMood.Curious to 6),
+            RuneBehaviorEventType.LevelUp to (RuneMood.Excited to 5),
+            RuneBehaviorEventType.AchievementUnlocked to (RuneMood.Happy to 4),
+            RuneBehaviorEventType.BondMilestone to (RuneMood.Affectionate to 3),
+            RuneBehaviorEventType.QuestClaimed to (RuneMood.Excited to 2),
+            RuneBehaviorEventType.AllDailyQuestsCompleted to (RuneMood.Excited to 2),
+            RuneBehaviorEventType.QuestProgress to (RuneMood.Curious to 2),
+            RuneBehaviorEventType.DailyActivityCompleted to (RuneMood.Happy to 2),
+            RuneBehaviorEventType.DailyRitualCompleted to (RuneMood.Happy to 2),
+            RuneBehaviorEventType.HomeOpened to (RuneMood.Curious to 1),
+            RuneBehaviorEventType.CollectionOpened to (RuneMood.Curious to 1),
+            RuneBehaviorEventType.ProgressionVisited to (RuneMood.Thoughtful to 1),
+            RuneBehaviorEventType.TapRune to (RuneMood.Affectionate to 1),
+            RuneBehaviorEventType.CustomizationChanged to (RuneMood.Curious to 1),
+            RuneBehaviorEventType.SubtleIdleMoment to (RuneMood.Thoughtful to 0),
+            RuneBehaviorEventType.AwarenessMoment to (RuneMood.Curious to -1),
+        )
+        val expectedExpressions = mapOf(
+            RuneMood.Happy to RuneExpression.Happy,
+            RuneMood.Curious to RuneExpression.Curious,
+            RuneMood.Sleepy to RuneExpression.Sleepy,
+            RuneMood.Excited to RuneExpression.Surprised,
+            RuneMood.Thoughtful to RuneExpression.Thinking,
+            RuneMood.Affectionate to RuneExpression.Happy,
         )
 
         assertEquals(expected.keys, RuneBehaviorEventType.values().toSet())
+        assertEquals(expectedExpressions, RuneMood.values().associateWith { it.expression })
         for ((type, mapping) in expected) {
-            assertEquals(mapping.first, type.expression)
+            assertEquals(mapping.first, type.mood)
+            assertEquals(mapping.first.expression, type.expression)
             assertEquals(mapping.second, type.priority)
         }
     }
@@ -67,13 +85,13 @@ class RuneBehaviorEngineTest {
         val reaction = result.state.reaction
         assertNotNull(reaction)
         assertEquals(RuneBehaviorEventType.QuestClaimed, reaction?.type)
-        assertEquals(RuneExpression.Happy, reaction?.expression)
+        assertEquals(RuneExpression.Surprised, reaction?.expression)
         assertEquals(2, reaction?.priority)
         assertEquals(1_000L, reaction?.startedAtMs)
         assertEquals(2_400L, reaction?.endsAtMs)
         assertEquals(1_000L, result.state.lastAcceptedAtMsByType[RuneBehaviorEventType.QuestClaimed])
         assertEquals(
-            RuneExpression.Happy,
+            RuneExpression.Surprised,
             RuneBehaviorEngine.displayedExpression(result.state, 1_000L),
         )
     }

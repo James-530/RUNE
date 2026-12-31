@@ -98,4 +98,18 @@ class RuneIdleMotionTest {
             assertTrue(alpha >= 0.65f && alpha <= 1f)
         }
     }
+
+    @Test
+    fun gazeOffsetX_isDisabledAtZeroScaleAndStaysWithinAmplitude() {
+        assertEquals(0f, RuneIdleMotion.gazeOffsetX(0L, motionScale = 0f), 0.001f)
+        assertEquals(0f, RuneIdleMotion.gazeOffsetX(1234L, motionScale = 0f), 0.001f)
+        assertEquals(0f, RuneIdleMotion.gazeOffsetX(0L, motionScale = 1f), 0.001f)
+        for (timeMs in 0L..18_000L step 53L) {
+            val normal = RuneIdleMotion.gazeOffsetX(timeMs, amplitude = 4f, periodMs = 9000L, motionScale = 1f)
+            val reduced = RuneIdleMotion.gazeOffsetX(timeMs, amplitude = 4f, periodMs = 9000L, motionScale = 0.5f)
+            assertTrue(abs(normal) <= 4f + 0.001f)
+            assertTrue(abs(reduced) <= 2f + 0.001f)
+            assertEquals(normal * 0.5f, reduced, 0.001f)
+        }
+    }
 }

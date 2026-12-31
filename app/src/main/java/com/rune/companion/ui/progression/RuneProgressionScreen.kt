@@ -49,7 +49,11 @@ import com.rune.companion.R
 import com.rune.companion.progression.LevelProgress
 import com.rune.companion.progression.LevelUpEvent
 import com.rune.companion.progression.ProgressionController
+import com.rune.companion.ui.character.RuneCharacterBehaviorRules
 import com.rune.companion.ui.character.rememberRuneBehaviorController
+import com.rune.companion.ui.character.rememberRuneBehaviorState
+import com.rune.companion.ui.character.rememberRuneLifecycleResumed
+import com.rune.companion.ui.components.RuneDialogueLine
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneSurface
@@ -64,8 +68,11 @@ fun RuneProgressionScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by ProgressionController.uiState.collectAsState()
     val behaviorController = rememberRuneBehaviorController()
+    val behaviorState by rememberRuneBehaviorState(behaviorController)
+    val isResumed = rememberRuneLifecycleResumed()
+    val pendingGreeting = behaviorState.pendingGreeting
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, behaviorController) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 ProgressionController.refresh(
@@ -79,6 +86,18 @@ fun RuneProgressionScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(behaviorController, isResumed.value, pendingGreeting?.identity) {
+        val controller = behaviorController ?: return@LaunchedEffect
+        if (
+            RuneCharacterBehaviorRules.shouldTriggerScreenReaction(
+                isResumed = isResumed.value,
+                hasPendingGreeting = pendingGreeting != null,
+            )
+        ) {
+            controller.onProgressionVisited()
         }
     }
 
@@ -125,6 +144,13 @@ fun RuneProgressionScreen(
                     ),
             )
             Spacer(Modifier.height(24.dp))
+            RuneDialogueLine(
+                dialogue = behaviorState.activeDialogue,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)

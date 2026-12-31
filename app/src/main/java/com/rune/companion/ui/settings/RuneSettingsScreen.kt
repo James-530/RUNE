@@ -146,6 +146,15 @@ fun RuneSettingsScreen(
                         .background(RuneViolet.copy(alpha = 0.28f)),
                 )
                 Spacer(Modifier.height(28.dp))
+                RuneAmbientSection(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(28.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(RuneViolet.copy(alpha = 0.28f)),
+                )
+                Spacer(Modifier.height(28.dp))
                 Text(
                     text = stringResource(R.string.quick_ball_title),
                     style = MaterialTheme.typography.titleLarge,

@@ -11,13 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
+import com.rune.companion.ambient.AmbientController
 import com.rune.companion.behavior.RuneBehaviorController
+import com.rune.companion.behavior.RuneBehaviorEventType
 import com.rune.companion.behavior.RuneBehaviorSnapshot
 import kotlinx.coroutines.delay
 
 class RuneBehaviorViewModel : ViewModel() {
     val controller: RuneBehaviorController = RuneBehaviorController(
         nowMs = { SystemClock.elapsedRealtime() },
+        ambientSettings = { AmbientController.uiState.value.settings },
     )
 }
 
@@ -74,20 +77,36 @@ object RuneCharacterBehaviorRules {
         hasCharacter: Boolean,
         hasActiveReaction: Boolean,
         hasPendingGreeting: Boolean,
+        ambientEnabled: Boolean = true,
     ): Boolean = isGreetingEligible(
         isVisible = isVisible,
         isResumed = isResumed,
         hasCharacter = hasCharacter,
-    ) && !hasActiveReaction && !hasPendingGreeting
+    ) && !hasActiveReaction && !hasPendingGreeting && ambientEnabled
+
+    fun shouldTriggerScreenReaction(
+        isResumed: Boolean,
+        hasPendingGreeting: Boolean,
+    ): Boolean = isResumed && !hasPendingGreeting
 
     fun displayedExpression(
         baseExpression: RuneExpression,
         behaviorExpression: RuneExpression?,
         interactionState: RuneInteractionState,
         nowMs: Long,
-    ): RuneExpression = RuneInteractionEngine.displayedExpression(
-        state = interactionState,
-        nowMs = nowMs,
-        baseExpression = behaviorExpression ?: baseExpression,
-    )
+        behaviorPriority: Int? = null,
+    ): RuneExpression {
+        if (
+            behaviorExpression != null &&
+            behaviorPriority != null &&
+            behaviorPriority >= RuneBehaviorEventType.TapRune.priority
+        ) {
+            return behaviorExpression
+        }
+        return RuneInteractionEngine.displayedExpression(
+            state = interactionState,
+            nowMs = nowMs,
+            baseExpression = behaviorExpression ?: baseExpression,
+        )
+    }
 }

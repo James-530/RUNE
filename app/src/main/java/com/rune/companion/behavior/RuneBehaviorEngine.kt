@@ -3,27 +3,54 @@ package com.rune.companion.behavior
 import com.rune.companion.ui.character.RuneExpression
 
 /**
+ * Companion expression moods mapped onto the existing RUNE expression artwork.
+ * No additional assets are required: Excited reuses Surprised, Thoughtful reuses
+ * Thinking, and Affectionate reuses Happy.
+ */
+enum class RuneMood(val expression: RuneExpression) {
+    Happy(RuneExpression.Happy),
+    Curious(RuneExpression.Curious),
+    Sleepy(RuneExpression.Sleepy),
+    Excited(RuneExpression.Surprised),
+    Thoughtful(RuneExpression.Thinking),
+    Affectionate(RuneExpression.Happy),
+}
+
+/**
  * Approved event-to-expression policy. Priorities are strict: only a higher
  * priority event may replace an active reaction.
  */
 enum class RuneBehaviorEventType(
-    val expression: RuneExpression,
+    val mood: RuneMood,
     val priority: Int,
 ) {
-    ForegroundGreeting(RuneExpression.Curious, 6),
-    LevelUp(RuneExpression.Surprised, 5),
-    AchievementUnlocked(RuneExpression.Happy, 4),
-    BondMilestone(RuneExpression.Happy, 3),
-    QuestClaimed(RuneExpression.Happy, 2),
-    CustomizationChanged(RuneExpression.Curious, 1),
-    SubtleIdleMoment(RuneExpression.Thinking, 0),
-    AwarenessMoment(RuneExpression.Curious, -1),
+    ForegroundGreeting(RuneMood.Curious, 6),
+    LevelUp(RuneMood.Excited, 5),
+    AchievementUnlocked(RuneMood.Happy, 4),
+    BondMilestone(RuneMood.Affectionate, 3),
+    QuestClaimed(RuneMood.Excited, 2),
+    AllDailyQuestsCompleted(RuneMood.Excited, 2),
+    QuestProgress(RuneMood.Curious, 2),
+    DailyActivityCompleted(RuneMood.Happy, 2),
+    DailyRitualCompleted(RuneMood.Happy, 2),
+    HomeOpened(RuneMood.Curious, 1),
+    CollectionOpened(RuneMood.Curious, 1),
+    ProgressionVisited(RuneMood.Thoughtful, 1),
+    TapRune(RuneMood.Affectionate, 1),
+    CustomizationChanged(RuneMood.Curious, 1),
+    SubtleIdleMoment(RuneMood.Thoughtful, 0),
+    AwarenessMoment(RuneMood.Curious, -1),
+    ;
+
+    val expression: RuneExpression
+        get() = mood.expression
 }
 
 data class RuneBehaviorEvent(
     val type: RuneBehaviorEventType,
     val identity: String,
     val expression: RuneExpression? = null,
+    val dialogue: RuneDialogue? = null,
 )
 
 data class RuneBehaviorEventIdentity(
@@ -37,6 +64,7 @@ data class RuneBehaviorReaction(
     val priority: Int,
     val startedAtMs: Long,
     val endsAtMs: Long,
+    val dialogue: RuneDialogue? = null,
 )
 
 data class RuneBehaviorTiming(
@@ -54,6 +82,22 @@ private const val BOND_MILESTONE_DURATION_MS = 1_800L
 private const val BOND_MILESTONE_COOLDOWN_MS = 3_000L
 private const val QUEST_CLAIM_DURATION_MS = 1_400L
 private const val QUEST_CLAIM_COOLDOWN_MS = 2_000L
+private const val ALL_DAILY_COMPLETE_DURATION_MS = 1_800L
+private const val ALL_DAILY_COMPLETE_COOLDOWN_MS = 3_000L
+private const val QUEST_PROGRESS_DURATION_MS = 1_300L
+private const val QUEST_PROGRESS_COOLDOWN_MS = 2_500L
+private const val DAILY_ACTIVITY_DURATION_MS = 1_600L
+private const val DAILY_ACTIVITY_COOLDOWN_MS = 2_500L
+private const val DAILY_RITUAL_DURATION_MS = 1_600L
+private const val DAILY_RITUAL_COOLDOWN_MS = 2_500L
+private const val HOME_OPENED_DURATION_MS = 1_500L
+private const val HOME_OPENED_COOLDOWN_MS = 5_000L
+private const val COLLECTION_OPENED_DURATION_MS = 1_500L
+private const val COLLECTION_OPENED_COOLDOWN_MS = 5_000L
+private const val PROGRESSION_VISITED_DURATION_MS = 1_500L
+private const val PROGRESSION_VISITED_COOLDOWN_MS = 5_000L
+private const val TAP_RUNE_DURATION_MS = 1_400L
+private const val TAP_RUNE_COOLDOWN_MS = 3_000L
 private const val CUSTOMIZATION_DURATION_MS = 1_200L
 private const val CUSTOMIZATION_COOLDOWN_MS = 1_500L
 private const val IDLE_MOMENT_DURATION_MS = 1_600L
@@ -82,6 +126,38 @@ private val DefaultBehaviorTimings: Map<RuneBehaviorEventType, RuneBehaviorTimin
     RuneBehaviorEventType.QuestClaimed to RuneBehaviorTiming(
         durationMs = QUEST_CLAIM_DURATION_MS,
         cooldownMs = QUEST_CLAIM_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.AllDailyQuestsCompleted to RuneBehaviorTiming(
+        durationMs = ALL_DAILY_COMPLETE_DURATION_MS,
+        cooldownMs = ALL_DAILY_COMPLETE_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.QuestProgress to RuneBehaviorTiming(
+        durationMs = QUEST_PROGRESS_DURATION_MS,
+        cooldownMs = QUEST_PROGRESS_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.DailyActivityCompleted to RuneBehaviorTiming(
+        durationMs = DAILY_ACTIVITY_DURATION_MS,
+        cooldownMs = DAILY_ACTIVITY_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.DailyRitualCompleted to RuneBehaviorTiming(
+        durationMs = DAILY_RITUAL_DURATION_MS,
+        cooldownMs = DAILY_RITUAL_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.HomeOpened to RuneBehaviorTiming(
+        durationMs = HOME_OPENED_DURATION_MS,
+        cooldownMs = HOME_OPENED_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.CollectionOpened to RuneBehaviorTiming(
+        durationMs = COLLECTION_OPENED_DURATION_MS,
+        cooldownMs = COLLECTION_OPENED_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.ProgressionVisited to RuneBehaviorTiming(
+        durationMs = PROGRESSION_VISITED_DURATION_MS,
+        cooldownMs = PROGRESSION_VISITED_COOLDOWN_MS,
+    ),
+    RuneBehaviorEventType.TapRune to RuneBehaviorTiming(
+        durationMs = TAP_RUNE_DURATION_MS,
+        cooldownMs = TAP_RUNE_COOLDOWN_MS,
     ),
     RuneBehaviorEventType.CustomizationChanged to RuneBehaviorTiming(
         durationMs = CUSTOMIZATION_DURATION_MS,
@@ -133,6 +209,7 @@ data class RuneBehaviorState(
     val reaction: RuneBehaviorReaction? = null,
     val rememberedEventIdentities: List<RuneBehaviorEventIdentity> = emptyList(),
     val lastAcceptedAtMsByType: Map<RuneBehaviorEventType, Long> = emptyMap(),
+    val dialogueOccurrenceByType: Map<RuneBehaviorEventType, Int> = emptyMap(),
 )
 
 data class RuneBehaviorResult(
@@ -179,12 +256,25 @@ object RuneBehaviorEngine {
 
         val timing = config.timingFor(event.type)
         val durationMs = timing.durationMs.coerceAtLeast(0L)
+        val occurrence = state.dialogueOccurrenceByType[event.type] ?: 0
+        val catalogDialogue = if (event.dialogue == null) {
+            RuneDialogueCatalog.select(event.type, occurrence)
+        } else {
+            null
+        }
+        val dialogue = event.dialogue ?: catalogDialogue
+        val dialogueOccurrence = if (catalogDialogue != null) {
+            state.dialogueOccurrenceByType + (event.type to occurrence + 1)
+        } else {
+            state.dialogueOccurrenceByType
+        }
         val reaction = RuneBehaviorReaction(
             type = event.type,
             expression = event.expression ?: event.type.expression,
             priority = event.type.priority,
             startedAtMs = safeNow,
             endsAtMs = saturatingAdd(safeNow, durationMs),
+            dialogue = dialogue,
         )
         val identityLimit = config.maxRememberedEventIdentities.coerceAtLeast(0)
         val rememberedIdentities = if (identityLimit == 0) {
@@ -196,6 +286,7 @@ object RuneBehaviorEngine {
             reaction = reaction,
             rememberedEventIdentities = rememberedIdentities,
             lastAcceptedAtMsByType = state.lastAcceptedAtMsByType + (event.type to safeNow),
+            dialogueOccurrenceByType = dialogueOccurrence,
         )
         return RuneBehaviorResult(state = updated, accepted = true)
     }

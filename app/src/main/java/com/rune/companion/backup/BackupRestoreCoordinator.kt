@@ -8,6 +8,9 @@ import com.rune.companion.bond.BondStateStore
 import com.rune.companion.customization.CustomizationCatalog
 import com.rune.companion.customization.CustomizationStateStore
 import com.rune.companion.customization.EquippedCosmetics
+import com.rune.companion.memory.EchoArchiveStateStore
+import com.rune.companion.memory.MemoryEntry
+import com.rune.companion.memory.MemoryEventType
 import com.rune.companion.progression.LevelUpEvent
 import com.rune.companion.progression.ProgressionState
 import com.rune.companion.progression.ProgressionStateStore
@@ -19,6 +22,9 @@ import com.rune.companion.quickball.QuickBallFraction
 import com.rune.companion.quickball.QuickBallPositionStore
 import com.rune.companion.reminder.ReminderSettings
 import com.rune.companion.reminder.ReminderSettingsStore
+import com.rune.companion.rituals.DailyRitualId
+import com.rune.companion.rituals.DailyRitualState
+import com.rune.companion.rituals.DailyRitualStateStore
 import com.rune.companion.ui.customization.CustomizationArtwork
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -141,6 +147,8 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
         val reminder = ReminderSettingsStore(appContext).load()
         val quickBall = QuickBallPositionStore(appContext).load()
         val customization = CustomizationStateStore(appContext).load()
+        val dailyRituals = DailyRitualStateStore(appContext).load()
+        val memories = EchoArchiveStateStore(appContext).load()
 
         return BackupValidator.canonicalize(
             BackupData(
@@ -176,6 +184,9 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                     interactionDate = bond.interactionDate,
                     interactionsToday = bond.interactionsToday,
                     pendingMilestoneLevel = bond.pendingMilestoneLevel,
+                    greetingDate = bond.greetingDate,
+                    questInteractionDate = bond.questInteractionDate,
+                    processedRitualKeys = bond.processedRitualKeys,
                 ),
                 reminder = BackupReminder(
                     enabled = reminder.enabled,
@@ -198,6 +209,23 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                     equippedEffect = customization.effectId.takeIf {
                         it != CustomizationCatalog.DEFAULT_EFFECT_ID &&
                             it in availableItemIds
+                    },
+                ),
+                dailyRituals = BackupDailyRituals(
+                    activeDate = dailyRituals.activeDate,
+                    completedIds = dailyRituals.completedIds.map { it.key }.toSet(),
+                ),
+                memories = BackupMemories(
+                    entries = memories.map { memory ->
+                        BackupMemory(
+                            id = memory.id,
+                            eventType = memory.eventType.key,
+                            title = memory.title,
+                            description = memory.description,
+                            date = memory.date,
+                            milestone = memory.milestone,
+                            recordedAtEpochMillis = memory.recordedAtEpochMillis,
+                        )
                     },
                 ),
             ),
@@ -249,8 +277,33 @@ class AndroidBackupStateStore(context: Context) : BackupStateStore {
                 interactionDate = data.bond.interactionDate,
                 interactionsToday = data.bond.interactionsToday,
                 pendingMilestoneLevel = data.bond.pendingMilestoneLevel,
+                greetingDate = data.bond.greetingDate,
+                questInteractionDate = data.bond.questInteractionDate,
+                processedRitualKeys = data.bond.processedRitualKeys,
             )
             if (!BondStateStore(appContext).save(bondState)) return false
+
+            val dailyRitualsState = DailyRitualState(
+                activeDate = data.dailyRituals.activeDate,
+                completedIds = data.dailyRituals.completedIds
+                    .mapNotNull { DailyRitualId.fromKey(it) }
+                    .toSet(),
+            )
+            if (!DailyRitualStateStore(appContext).save(dailyRitualsState)) return false
+
+            val memoryEntries = data.memories.entries.map { memory ->
+                val eventType = MemoryEventType.fromKey(memory.eventType) ?: return false
+                MemoryEntry(
+                    id = memory.id,
+                    eventType = eventType,
+                    title = memory.title,
+                    description = memory.description,
+                    date = memory.date,
+                    milestone = memory.milestone,
+                    recordedAtEpochMillis = memory.recordedAtEpochMillis,
+                )
+            }
+            if (!EchoArchiveStateStore(appContext).save(memoryEntries)) return false
 
             val availableItemIds = CustomizationArtwork.availableItemIds(appContext)
             val normalizedCustomization = BackupValidator.normalizeCosmeticAvailability(

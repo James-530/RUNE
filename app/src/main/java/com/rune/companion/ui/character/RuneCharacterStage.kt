@@ -43,6 +43,7 @@ fun RuneCharacterStage(
     equippedCosmetics: EquippedCosmetics = EquippedCosmetics(),
     behaviorState: RuneBehaviorSnapshot = RuneBehaviorSnapshot(),
     onConsumeGreeting: (Boolean) -> Unit = {},
+    ambientMotionScale: Float = 0f,
 ) {
     val isResumed = rememberRuneLifecycleResumed()
     val productionLayered = RuneCharacterAssetResolver.isProductionLayered(renderMode)
@@ -72,13 +73,15 @@ fun RuneCharacterStage(
     }
 
     val behaviorExpression = behaviorState.activeReaction?.expression
-    val displayedExpression by remember(expression, behaviorExpression) {
+    val behaviorPriority = behaviorState.activeReaction?.priority
+    val displayedExpression by remember(expression, behaviorExpression, behaviorPriority) {
         derivedStateOf {
             RuneCharacterBehaviorRules.displayedExpression(
                 baseExpression = expression,
                 behaviorExpression = behaviorExpression,
                 interactionState = interactionState.value,
                 nowMs = idleTimeMs.value,
+                behaviorPriority = behaviorPriority,
             )
         }
     }
@@ -169,6 +172,7 @@ fun RuneCharacterStage(
                 anchor = effectiveAnchors.faceplate,
                 idleTimeMs = idleTimeMs,
                 modifier = Modifier.matchParentSize(),
+                ambientMotionScale = ambientMotionScale,
             )
             RuneEnergyEffectLayer(
                 anchor = effectiveAnchors.chestGlyph,

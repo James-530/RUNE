@@ -100,15 +100,30 @@ private fun BondMilestoneBanner(
                 .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.bond_milestone_message_format, title),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = RuneCyan,
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { heading() },
-            )
+                    .padding(bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.bond_milestone_message_format, title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RuneCyan,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(bondLevelDescriptionRes(level)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = RuneSilver.copy(alpha = 0.9f),
+                )
+                Text(
+                    text = stringResource(R.string.bond_milestone_reward_format),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RuneCyan.copy(alpha = 0.82f),
+                )
+            }
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -161,6 +176,12 @@ private fun BondSummaryCard(progress: BondProgress) {
                     color = RuneSilver.copy(alpha = 0.82f),
                 )
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(bondLevelDescriptionRes(progress.level)),
+                style = MaterialTheme.typography.bodySmall,
+                color = RuneSilver.copy(alpha = 0.88f),
+            )
             val nextThreshold = progress.nextThreshold
             if (nextThreshold != null) {
                 Spacer(Modifier.height(8.dp))
@@ -222,4 +243,13 @@ private fun bondLevelTitleRes(level: Int): Int = when (level) {
     3 -> R.string.bond_level_name_3
     4 -> R.string.bond_level_name_4
     else -> R.string.bond_level_name_5
+}
+
+@StringRes
+private fun bondLevelDescriptionRes(level: Int): Int = when (level) {
+    1 -> R.string.bond_level_desc_1
+    2 -> R.string.bond_level_desc_2
+    3 -> R.string.bond_level_desc_3
+    4 -> R.string.bond_level_desc_4
+    else -> R.string.bond_level_desc_5
 }

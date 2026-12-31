@@ -8,10 +8,12 @@ import com.rune.companion.achievements.AchievementController
 import com.rune.companion.bond.BondController
 import com.rune.companion.collection.CollectionController
 import com.rune.companion.customization.CustomizationController
+import com.rune.companion.memory.EchoArchiveController
 import com.rune.companion.progression.ProgressionController
 import com.rune.companion.quickball.QuickBallController
 import com.rune.companion.quests.QuestController
 import com.rune.companion.reminder.ReminderController
+import com.rune.companion.rituals.DailyRitualController
 import com.rune.companion.ui.customization.CustomizationArtwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,8 +162,12 @@ object BackupController {
             .onFailure { Log.w(TAG, "Unable to reload achievement state", it) }
         runCatching { BondController.reload(context) }
             .onFailure { Log.w(TAG, "Unable to reload bond state", it) }
+        runCatching { DailyRitualController.reload(context) }
+            .onFailure { Log.w(TAG, "Unable to reload daily ritual state", it) }
         runCatching { CustomizationController.reload(context) }
             .onFailure { Log.w(TAG, "Unable to reload customization state", it) }
+        runCatching { EchoArchiveController.reload(context) }
+            .onFailure { Log.w(TAG, "Unable to reload Echo Archive state", it) }
         runCatching { CollectionController.refresh(context) }
             .onFailure { Log.w(TAG, "Unable to reload collection state", it) }
         runCatching { ReminderController.reload(context) }

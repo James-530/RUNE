@@ -25,6 +25,27 @@ data class BackupData(
     val reminder: BackupReminder,
     val quickBall: BackupQuickBall,
     val customization: BackupCustomization = BackupCustomization(),
+    val dailyRituals: BackupDailyRituals = BackupDailyRituals(),
+    val memories: BackupMemories = BackupMemories(),
+)
+
+data class BackupMemories(
+    val entries: List<BackupMemory> = emptyList(),
+)
+
+data class BackupMemory(
+    val id: String,
+    val eventType: String,
+    val title: String,
+    val description: String,
+    val date: String,
+    val milestone: String? = null,
+    val recordedAtEpochMillis: Long = 0L,
+)
+
+data class BackupDailyRituals(
+    val activeDate: String? = null,
+    val completedIds: Set<String> = emptySet(),
 )
 
 data class BackupQuests(
@@ -62,6 +83,9 @@ data class BackupBond(
     val interactionDate: String?,
     val interactionsToday: Int,
     val pendingMilestoneLevel: Int?,
+    val greetingDate: String? = null,
+    val questInteractionDate: String? = null,
+    val processedRitualKeys: Set<String> = emptySet(),
 )
 
 data class BackupReminder(
@@ -96,6 +120,7 @@ data class BackupSummary(
     val reminderHour: Int,
     val reminderMinute: Int,
     val equippedCosmeticCount: Int,
+    val memoryCount: Int = 0,
 )
 
 enum class RestoreResult {

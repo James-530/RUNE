@@ -8,8 +8,11 @@ import com.rune.companion.customization.CosmeticSlot
 import com.rune.companion.customization.CustomizationCatalog
 import com.rune.companion.customization.CustomizationEngine
 import com.rune.companion.customization.UnlockSnapshot
+import com.rune.companion.memory.EchoArchiveEngine
+import com.rune.companion.memory.MemoryEventType
 import com.rune.companion.progression.ProgressionEngine
 import com.rune.companion.quests.DailyQuestCatalog
+import com.rune.companion.rituals.DailyRitualId
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -23,6 +26,8 @@ object BackupValidator {
     private val achievementIds: Set<String> = AchievementCatalog.achievements.map { it.id }.toSet()
     private val bondMilestoneLevels: Set<Int> =
         BondCatalog.levels.map { it.level }.filter { it > 1 }.toSet()
+    private val dailyRitualIds: Set<String> =
+        DailyRitualId.entries.map { it.key }.toSet()
 
     fun validate(backup: RuneBackup): BackupData {
         if (backup.exportedAtEpochMillis < 0L) {
@@ -47,12 +52,14 @@ object BackupValidator {
         )
         validateReminder(data.reminder)
         validateQuickBall(data.quickBall)
+        val dailyRituals = validateDailyRituals(data.dailyRituals)
         val customization = validateCustomization(
             customization = data.customization,
             progression = progression,
             bond = bond,
             achievements = achievements,
         )
+        val memories = validateMemories(data.memories)
 
         return canonicalize(
             BackupData(
@@ -63,6 +70,8 @@ object BackupValidator {
                 reminder = data.reminder,
                 quickBall = data.quickBall,
                 customization = customization,
+                dailyRituals = dailyRituals,
+                memories = memories,
             ),
         )
     }
@@ -84,6 +93,7 @@ object BackupValidator {
                 canonical.customization.equippedHeadAccessory,
                 canonical.customization.equippedEffect,
             ).count { it != null },
+            memoryCount = canonical.memories.entries.size,
         )
     }
 
@@ -119,6 +129,10 @@ object BackupValidator {
             ),
             bond = data.bond.copy(
                 processedClaimKeys = data.bond.processedClaimKeys.sorted().toSet(),
+                processedRitualKeys = data.bond.processedRitualKeys.sorted().toSet(),
+            ),
+            dailyRituals = data.dailyRituals.copy(
+                completedIds = data.dailyRituals.completedIds.sorted().toSet(),
             ),
             customization = validateCustomization(
                 customization = data.customization,
@@ -126,8 +140,15 @@ object BackupValidator {
                 bond = data.bond,
                 achievements = data.achievements,
             ),
+            memories = data.memories.copy(
+                entries = data.memories.entries.sortedWith(memoryOrder),
+            ),
         )
     }
+
+    private val memoryOrder = compareByDescending<BackupMemory> { it.date }
+        .thenByDescending { it.recordedAtEpochMillis }
+        .thenBy { it.id }
 
     private fun validateQuests(quests: BackupQuests): BackupQuests {
         quests.activeDate?.let { validateDate(it, "quests.activeDate") }
@@ -224,6 +245,22 @@ object BackupValidator {
         )
         bond.lastVisitDate?.let { validateDate(it, "bond.lastVisitDate") }
         bond.interactionDate?.let { validateDate(it, "bond.interactionDate") }
+        bond.greetingDate?.let { validateDate(it, "bond.greetingDate") }
+        bond.questInteractionDate?.let { validateDate(it, "bond.questInteractionDate") }
+        bond.processedRitualKeys.forEach { key ->
+            val parts = key.split('|')
+            if (parts.size != 2) {
+                throw BackupValidationException(
+                    "bond.processedRitualKeys contains a malformed ritual key",
+                )
+            }
+            validateDate(parts[0], "bond.processedRitualKeys")
+            if (parts[1] !in dailyRitualIds) {
+                throw BackupValidationException(
+                    "bond.processedRitualKeys contains an unknown ritual ID",
+                )
+            }
+        }
         if (bond.interactionsToday !in 0..BondCatalog.DAILY_INTERACTION_CAP) {
             throw BackupValidationException(
                 "bond.interactionsToday must be between 0 and ${BondCatalog.DAILY_INTERACTION_CAP}",
@@ -242,6 +279,69 @@ object BackupValidator {
             }
         }
         return bond
+    }
+
+    private fun validateDailyRituals(dailyRituals: BackupDailyRituals): BackupDailyRituals {
+        dailyRituals.activeDate?.let { validateDate(it, "dailyRituals.activeDate") }
+        dailyRituals.completedIds.forEach { ritualId ->
+            if (ritualId !in dailyRitualIds) {
+                throw BackupValidationException(
+                    "dailyRituals.completedIds contains unknown ID \"$ritualId\"",
+                )
+            }
+        }
+        if (dailyRituals.activeDate == null && dailyRituals.completedIds.isNotEmpty()) {
+            throw BackupValidationException(
+                "dailyRituals.completedIds must be empty when activeDate is null",
+            )
+        }
+        return dailyRituals
+    }
+
+    private fun validateMemories(memories: BackupMemories): BackupMemories {
+        if (memories.entries.size > EchoArchiveEngine.MAX_MEMORIES) {
+            throw BackupValidationException(
+                "memories.entries cannot contain more than ${EchoArchiveEngine.MAX_MEMORIES} records",
+            )
+        }
+        val seenIds = HashSet<String>()
+        memories.entries.forEachIndexed { index, memory ->
+            val path = "memories.entries[$index]"
+            val eventType = MemoryEventType.fromKey(memory.eventType)
+                ?: throw BackupValidationException("$path.eventType is not a known memory event type")
+            if (memory.id.isBlank() || memory.id.length > EchoArchiveEngine.MAX_ID_LENGTH) {
+                throw BackupValidationException("$path.id has an invalid length")
+            }
+            if (!memory.id.matches(memoryIdPattern)) {
+                throw BackupValidationException("$path.id contains invalid characters")
+            }
+            if (!memory.id.startsWith("${eventType.key}|")) {
+                throw BackupValidationException("$path.id must start with the event type key")
+            }
+            if (!seenIds.add(memory.id)) {
+                throw BackupValidationException("$path.id duplicates an earlier memory ID")
+            }
+            if (memory.title.isBlank() || memory.title.length > EchoArchiveEngine.MAX_TITLE_LENGTH) {
+                throw BackupValidationException("$path.title has an invalid length")
+            }
+            if (memory.description.isBlank() ||
+                memory.description.length > EchoArchiveEngine.MAX_DESCRIPTION_LENGTH
+            ) {
+                throw BackupValidationException("$path.description has an invalid length")
+            }
+            memory.milestone?.let { milestone ->
+                if (milestone.isBlank() ||
+                    milestone.length > EchoArchiveEngine.MAX_MILESTONE_LENGTH
+                ) {
+                    throw BackupValidationException("$path.milestone has an invalid length")
+                }
+            }
+            validateDate(memory.date, "$path.date")
+            if (memory.recordedAtEpochMillis < 0L) {
+                throw BackupValidationException("$path.recordedAtEpochMillis must be nonnegative")
+            }
+        }
+        return memories
     }
 
     private fun validateCustomization(
@@ -337,6 +437,8 @@ object BackupValidator {
             }
         }
     }
+
+    private val memoryIdPattern = Regex("[A-Za-z0-9_|.\\-:]+")
 
     private fun validateDate(value: String, path: String) {
         val parsed = try {

@@ -41,6 +41,76 @@ class BackupRestoreCoordinatorTest {
     }
 
     @Test
+    fun successfulRestore_preservesBondMomentDates() {
+        val targetWithMoments = target.copy(
+            bond = target.bond.copy(
+                greetingDate = "2026-12-25",
+                questInteractionDate = "2026-12-24",
+            ),
+        )
+        val store = FakeStateStore(previous)
+        val journal = journalStore()
+
+        val result = BackupRestoreCoordinator(store, journal).restore(targetWithMoments)
+
+        assertEquals(RestoreResult.SUCCESS, result)
+        assertEquals(targetWithMoments, store.current)
+        assertEquals("2026-12-25", store.current.bond.greetingDate)
+        assertEquals("2026-12-24", store.current.bond.questInteractionDate)
+    }
+
+    @Test
+    fun successfulRestore_preservesDailyRitualsAndProcessedRitualKeys() {
+        val targetWithRituals = target.copy(
+            bond = target.bond.copy(
+                processedRitualKeys = linkedSetOf("2026-12-25|morning_greeting"),
+            ),
+            dailyRituals = BackupDailyRituals(
+                activeDate = "2026-12-25",
+                completedIds = linkedSetOf("morning_greeting", "daily_reflection"),
+            ),
+        )
+        val store = FakeStateStore(previous)
+        val journal = journalStore()
+
+        val result = BackupRestoreCoordinator(store, journal).restore(targetWithRituals)
+
+        assertEquals(RestoreResult.SUCCESS, result)
+        assertEquals(targetWithRituals, store.current)
+        assertEquals("2026-12-25", store.current.dailyRituals.activeDate)
+        assertEquals(
+            setOf("morning_greeting", "daily_reflection"),
+            store.current.dailyRituals.completedIds,
+        )
+        assertEquals(
+            setOf("2026-12-25|morning_greeting"),
+            store.current.bond.processedRitualKeys,
+        )
+    }
+
+    @Test
+    fun successfulRestore_ofOldBackupDefaultsRitualStateToEmpty() {
+        val oldTarget = target.copy(
+            bond = target.bond.copy(processedRitualKeys = emptySet()),
+            dailyRituals = BackupDailyRituals(),
+        )
+        val previousWithRituals = previous.copy(
+            dailyRituals = BackupDailyRituals(
+                activeDate = "2026-12-24",
+                completedIds = linkedSetOf("morning_greeting"),
+            ),
+        )
+        val store = FakeStateStore(previousWithRituals)
+        val journal = journalStore()
+
+        val result = BackupRestoreCoordinator(store, journal).restore(oldTarget)
+
+        assertEquals(RestoreResult.SUCCESS, result)
+        assertEquals(oldTarget, store.current)
+        assertEquals(BackupDailyRituals(), store.current.dailyRituals)
+    }
+
+    @Test
     fun failureMidway_rollsBackAllStoresAndRemovesJournal() {
         val store = FakeStateStore(previous)
         store.applyBehavior = { fake, call, data ->

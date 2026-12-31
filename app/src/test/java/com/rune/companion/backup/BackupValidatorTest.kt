@@ -414,6 +414,92 @@ class BackupValidatorTest {
                 ),
             ),
         )
+        assertInvalid(
+            dataA().copy(
+                bond = dataA().bond.copy(greetingDate = "not-a-date"),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                bond = dataA().bond.copy(questInteractionDate = "2026-04-31"),
+            ),
+        )
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                bond = dataA().bond.copy(
+                    greetingDate = "2026-12-23",
+                    questInteractionDate = "2026-12-24",
+                ),
+            ),
+        )
+        assertEquals("2026-12-23", validated.bond.greetingDate)
+        assertEquals("2026-12-24", validated.bond.questInteractionDate)
+    }
+
+    @Test
+    fun dailyRitualRules_areEnforced() {
+        assertInvalid(
+            dataA().copy(
+                dailyRituals = BackupDailyRituals(activeDate = "not-a-date"),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                dailyRituals = BackupDailyRituals(activeDate = "2026-12-24", completedIds = setOf("unknown")),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                dailyRituals = BackupDailyRituals(
+                    activeDate = null,
+                    completedIds = setOf("morning_greeting"),
+                ),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                bond = dataA().bond.copy(
+                    processedRitualKeys = setOf("2026-12-24|unknown"),
+                ),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                bond = dataA().bond.copy(
+                    processedRitualKeys = setOf("not-a-date|morning_greeting"),
+                ),
+            ),
+        )
+        assertInvalid(
+            dataA().copy(
+                bond = dataA().bond.copy(
+                    processedRitualKeys = setOf("malformed"),
+                ),
+            ),
+        )
+
+        val validated = BackupValidator.validateData(
+            dataA().copy(
+                bond = dataA().bond.copy(
+                    processedRitualKeys = setOf(
+                        "2026-12-24|moment_together",
+                        "2026-12-24|morning_greeting",
+                    ),
+                ),
+                dailyRituals = BackupDailyRituals(
+                    activeDate = "2026-12-24",
+                    completedIds = setOf("moment_together", "morning_greeting"),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("2026-12-24|moment_together", "2026-12-24|morning_greeting"),
+            validated.bond.processedRitualKeys.toList(),
+        )
+        assertEquals(
+            listOf("moment_together", "morning_greeting"),
+            validated.dailyRituals.completedIds.toList(),
+        )
     }
 
     @Test

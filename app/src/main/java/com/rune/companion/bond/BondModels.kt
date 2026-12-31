@@ -12,6 +12,9 @@ data class BondState(
     val interactionDate: String? = null,
     val interactionsToday: Int = 0,
     val pendingMilestoneLevel: Int? = null,
+    val greetingDate: String? = null,
+    val questInteractionDate: String? = null,
+    val processedRitualKeys: Set<String> = emptySet(),
 )
 
 data class BondProgress(

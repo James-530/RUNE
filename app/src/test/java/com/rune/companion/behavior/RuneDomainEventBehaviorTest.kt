@@ -66,7 +66,7 @@ class RuneDomainEventBehaviorTest {
         assertEquals(pending, controller.state.value.pendingGreeting)
         val reaction = controller.state.value.activeReaction
         assertEquals(RuneBehaviorEventType.QuestClaimed, reaction?.type)
-        assertEquals(RuneExpression.Happy, reaction?.expression)
+        assertEquals(RuneExpression.Surprised, reaction?.expression)
         assertEquals(1_000L, reaction?.startedAtMs)
         assertEquals(2_400L, reaction?.endsAtMs)
     }

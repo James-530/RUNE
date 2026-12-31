@@ -287,6 +287,14 @@ private fun RestoreConfirmationDialog(
                     color = RuneSilver.copy(alpha = 0.86f),
                 )
                 Text(
+                    text = stringResource(
+                        R.string.backup_summary_memories,
+                        summary.memoryCount,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = RuneSilver.copy(alpha = 0.86f),
+                )
+                Text(
                     text = reminderText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = RuneSilver.copy(alpha = 0.86f),

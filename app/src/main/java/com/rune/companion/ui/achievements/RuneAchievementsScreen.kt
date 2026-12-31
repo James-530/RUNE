@@ -48,6 +48,8 @@ import com.rune.companion.achievements.AchievementController
 import com.rune.companion.achievements.AchievementItem
 import com.rune.companion.achievements.AchievementMetric
 import com.rune.companion.ui.character.rememberRuneBehaviorController
+import com.rune.companion.ui.character.rememberRuneBehaviorState
+import com.rune.companion.ui.components.RuneDialogueLine
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneSurface
@@ -62,6 +64,7 @@ fun RuneAchievementsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by AchievementController.uiState.collectAsState()
     val behaviorController = rememberRuneBehaviorController()
+    val behaviorState by rememberRuneBehaviorState(behaviorController)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -115,6 +118,13 @@ fun RuneAchievementsScreen(
                     ),
             )
             Spacer(Modifier.height(16.dp))
+            RuneDialogueLine(
+                dialogue = behaviorState.activeDialogue,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)

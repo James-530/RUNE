@@ -75,6 +75,9 @@ object RuneStageSpec {
     const val BLINK_INTERVAL_MS = 4200L
     const val BLINK_DURATION_MS = 140L
 
+    const val AMBIENT_GAZE_AMPLITUDE = 4f
+    const val AMBIENT_GAZE_PERIOD_MS = 9000L
+
     const val HOVER_FRAME_DURATION_MS = 120L
 
     const val IDLE_FRAME_COUNT = 6

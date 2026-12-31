@@ -134,6 +134,299 @@ class QuestControllerTest {
     }
 
     @Test
+    fun completingDailyActivity_emitsOneBehaviorEvent() {
+        val before = DailyQuestEngine.ensureCurrentDay(
+            state = DailyQuestState(),
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+        val after = DailyQuestEngine.recordEvent(
+            state = before,
+            event = QuestEvent.APP_OPENED,
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+
+        val events = dailyActivityCompletedBehaviorEvents(
+            saved = true,
+            date = date,
+            event = QuestEvent.APP_OPENED,
+            previousState = before,
+            updatedState = after,
+            catalog = DailyQuestCatalog.quests,
+        )
+
+        assertEquals(1, events.size)
+        assertEquals(RuneBehaviorEventType.DailyActivityCompleted, events.single().type)
+        assertEquals(
+            "daily-completed:$date|${DailyQuestCatalog.DAILY_CHECK_IN_ID}",
+            events.single().identity,
+        )
+    }
+
+    @Test
+    fun repeatedCompletionSaveFailureAndIncompleteProgress_emitNone() {
+        val before = DailyQuestEngine.ensureCurrentDay(
+            state = DailyQuestState(),
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+        val after = DailyQuestEngine.recordEvent(
+            state = before,
+            event = QuestEvent.APP_OPENED,
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+
+        assertTrue(
+            dailyActivityCompletedBehaviorEvents(
+                saved = false,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = before,
+                updatedState = after,
+                catalog = DailyQuestCatalog.quests,
+            ).isEmpty(),
+        )
+        assertTrue(
+            dailyActivityCompletedBehaviorEvents(
+                saved = true,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = after,
+                updatedState = after,
+                catalog = DailyQuestCatalog.quests,
+            ).isEmpty(),
+        )
+
+        val multiStepCatalog = listOf(
+            DailyQuestDefinition(
+                id = "two_steps",
+                event = QuestEvent.APP_OPENED,
+                target = 2,
+                rewardXp = 10,
+            ),
+        )
+        val fresh = DailyQuestState(activeDate = date, progressByQuestId = mapOf("two_steps" to 0))
+        val half = DailyQuestState(activeDate = date, progressByQuestId = mapOf("two_steps" to 1))
+        assertTrue(
+            dailyActivityCompletedBehaviorEvents(
+                saved = true,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = fresh,
+                updatedState = half,
+                catalog = multiStepCatalog,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun dayRolloverCompletion_emitsEventUsingFreshDayProgress() {
+        val previousDay = DailyQuestState(
+            activeDate = "2026-12-22",
+            progressByQuestId = mapOf(DailyQuestCatalog.DAILY_CHECK_IN_ID to 1),
+        )
+        val before = DailyQuestEngine.ensureCurrentDay(
+            state = previousDay,
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+        val after = DailyQuestEngine.recordEvent(
+            state = before,
+            event = QuestEvent.APP_OPENED,
+            today = date,
+            catalog = DailyQuestCatalog.quests,
+        )
+
+        val events = dailyActivityCompletedBehaviorEvents(
+            saved = true,
+            date = date,
+            event = QuestEvent.APP_OPENED,
+            previousState = previousDay,
+            updatedState = after,
+            catalog = DailyQuestCatalog.quests,
+        )
+
+        assertEquals(1, events.size)
+        assertEquals(
+            "daily-completed:$date|${DailyQuestCatalog.DAILY_CHECK_IN_ID}",
+            events.single().identity,
+        )
+    }
+
+    @Test
+    fun allDailyQuestsClaimed_emitsSpecialCelebrationEvent() {
+        val events = questClaimedBehaviorEvents(
+            result = ClaimResult.CLAIMED,
+            saved = true,
+            date = date,
+            questId = DailyQuestCatalog.QUICK_BALL_READY_ID,
+            allDailyQuestsClaimed = true,
+        )
+
+        assertEquals(1, events.size)
+        assertEquals(RuneBehaviorEventType.AllDailyQuestsCompleted, events.single().type)
+        assertEquals("all-daily-quests-completed:$date", events.single().identity)
+    }
+
+    @Test
+    fun incompleteDailyQuestClaim_doesNotEmitAllDailyEvent() {
+        assertTrue(
+            questClaimedBehaviorEvents(
+                result = ClaimResult.ALREADY_CLAIMED,
+                saved = true,
+                date = date,
+                questId = DailyQuestCatalog.QUICK_BALL_READY_ID,
+                allDailyQuestsClaimed = true,
+            ).isEmpty(),
+        )
+        assertTrue(
+            questClaimedBehaviorEvents(
+                result = ClaimResult.CLAIMED,
+                saved = false,
+                date = date,
+                questId = DailyQuestCatalog.QUICK_BALL_READY_ID,
+                allDailyQuestsClaimed = true,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun partialQuestProgress_emitsCuriousProgressEvent() {
+        val multiStepCatalog = listOf(
+            DailyQuestDefinition(
+                id = "two_steps",
+                event = QuestEvent.APP_OPENED,
+                target = 2,
+                rewardXp = 10,
+            ),
+        )
+        val before = DailyQuestEngine.ensureCurrentDay(
+            state = DailyQuestState(),
+            today = date,
+            catalog = multiStepCatalog,
+        )
+        val half = DailyQuestEngine.recordEvent(
+            state = before,
+            event = QuestEvent.APP_OPENED,
+            today = date,
+            catalog = multiStepCatalog,
+        )
+
+        val events = questProgressBehaviorEvents(
+            saved = true,
+            date = date,
+            event = QuestEvent.APP_OPENED,
+            previousState = before,
+            updatedState = half,
+            catalog = multiStepCatalog,
+        )
+
+        assertEquals(1, events.size)
+        assertEquals(RuneBehaviorEventType.QuestProgress, events.single().type)
+        assertEquals("quest-progress:$date|two_steps|1", events.single().identity)
+    }
+
+    @Test
+    fun completedOrUnchangedOrUnsavedProgress_emitsNoProgressEvent() {
+        val multiStepCatalog = listOf(
+            DailyQuestDefinition(
+                id = "two_steps",
+                event = QuestEvent.APP_OPENED,
+                target = 2,
+                rewardXp = 10,
+            ),
+        )
+        val fresh = DailyQuestEngine.ensureCurrentDay(DailyQuestState(), date, multiStepCatalog)
+        val half = DailyQuestEngine.recordEvent(fresh, QuestEvent.APP_OPENED, date, multiStepCatalog)
+        val complete = DailyQuestEngine.recordEvent(half, QuestEvent.APP_OPENED, date, multiStepCatalog)
+
+        assertTrue(
+            questProgressBehaviorEvents(
+                saved = true,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = half,
+                updatedState = complete,
+                catalog = multiStepCatalog,
+            ).isEmpty(),
+        )
+        assertTrue(
+            questProgressBehaviorEvents(
+                saved = true,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = fresh,
+                updatedState = fresh,
+                catalog = multiStepCatalog,
+            ).isEmpty(),
+        )
+        assertTrue(
+            questProgressBehaviorEvents(
+                saved = false,
+                date = date,
+                event = QuestEvent.APP_OPENED,
+                previousState = fresh,
+                updatedState = half,
+                catalog = multiStepCatalog,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun questProgressionArchiveRecordsAllCompletedMilestoneOnlyOnTransition() {
+        val catalog = DailyQuestCatalog.quests
+        val fresh = DailyQuestEngine.ensureCurrentDay(DailyQuestState(), date, catalog)
+        val partial = DailyQuestEngine.recordEvent(fresh, QuestEvent.APP_OPENED, date, catalog)
+        assertTrue(
+            questProgressionArchiveMemories(
+                saved = true,
+                date = date,
+                previousState = fresh,
+                updatedState = partial,
+                catalog = catalog,
+                recordedAtEpochMillis = 1L,
+            ).isEmpty(),
+        )
+
+        val allCompleted = DailyQuestEngine.recordEvent(partial, QuestEvent.QUESTS_OPENED, date, catalog)
+            .let { DailyQuestEngine.recordEvent(it, QuestEvent.QUICK_BALL_ACTIVE, date, catalog) }
+        val memories = questProgressionArchiveMemories(
+            saved = true,
+            date = date,
+            previousState = partial,
+            updatedState = allCompleted,
+            catalog = catalog,
+            recordedAtEpochMillis = 2L,
+        )
+        assertEquals(1, memories.size)
+        assertEquals("quest_milestone|$date", memories.single().id)
+        assertEquals("All daily quests completed", memories.single().milestone)
+
+        assertTrue(
+            questProgressionArchiveMemories(
+                saved = true,
+                date = date,
+                previousState = allCompleted,
+                updatedState = allCompleted,
+                catalog = catalog,
+                recordedAtEpochMillis = 3L,
+            ).isEmpty(),
+        )
+        assertTrue(
+            questProgressionArchiveMemories(
+                saved = false,
+                date = date,
+                previousState = partial,
+                updatedState = allCompleted,
+                catalog = catalog,
+                recordedAtEpochMillis = 4L,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun differentQuestIdsAndDates_produceDistinctIdentities() {
         val sameDateOtherQuest = questClaimedBehaviorEvents(
             result = ClaimResult.CLAIMED,

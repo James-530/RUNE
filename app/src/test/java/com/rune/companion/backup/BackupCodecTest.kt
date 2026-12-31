@@ -2,6 +2,7 @@ package com.rune.companion.backup
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,81 @@ class BackupCodecTest {
             BackupCustomization(),
             BackupValidator.validateData(decoded.data).customization,
         )
+    }
+
+    @Test
+    fun bondMomentFields_roundTripAndOldVersionOneBackupsDefaultToNull() {
+        val original = BackupTestFixtures.backupA()
+        val withMoments = original.copy(
+            data = original.data.copy(
+                bond = original.data.bond.copy(
+                    greetingDate = "2026-12-24",
+                    questInteractionDate = "2026-12-24",
+                ),
+            ),
+        )
+
+        val encoded = BackupCodec.encode(withMoments)
+        val decoded = BackupCodec.decode(encoded)
+        assertEquals(withMoments.data, decoded.data)
+        assertEquals("2026-12-24", decoded.data.bond.greetingDate)
+        assertEquals("2026-12-24", decoded.data.bond.questInteractionDate)
+
+        val root = BackupJson.parse(encoded) as JsonObject
+        val data = root.entries.getValue("data") as JsonObject
+        val bond = data.entries.getValue("bond") as JsonObject
+        val oldBond = JsonObject(bond.entries - "greetingDate" - "questInteractionDate")
+        val oldData = JsonObject(data.entries + ("bond" to oldBond))
+        val oldRoot = JsonObject(root.entries + ("data" to oldData))
+
+        val oldDecoded = BackupCodec.decode(BackupJson.write(oldRoot))
+        assertNull(oldDecoded.data.bond.greetingDate)
+        assertNull(oldDecoded.data.bond.questInteractionDate)
+        assertEquals(30L, oldDecoded.data.bond.totalPoints)
+        assertEquals(2, oldDecoded.data.bond.processedClaimKeys.size)
+        assertEquals(withMoments.data.bond.interactionsToday, oldDecoded.data.bond.interactionsToday)
+    }
+
+    @Test
+    fun dailyRitualFields_roundTripAndOldVersionOneBackupsDefaultToEmpty() {
+        val original = BackupTestFixtures.backupA()
+        val withRituals = original.copy(
+            data = original.data.copy(
+                bond = original.data.bond.copy(
+                    processedRitualKeys = linkedSetOf("2026-12-24|morning_greeting"),
+                ),
+                dailyRituals = BackupDailyRituals(
+                    activeDate = "2026-12-24",
+                    completedIds = linkedSetOf("morning_greeting", "moment_together"),
+                ),
+            ),
+        )
+
+        val encoded = BackupCodec.encode(withRituals)
+        val decoded = BackupCodec.decode(encoded)
+        assertEquals(withRituals.data, decoded.data)
+        assertEquals("2026-12-24", decoded.data.dailyRituals.activeDate)
+        assertEquals(
+            setOf("morning_greeting", "moment_together"),
+            decoded.data.dailyRituals.completedIds,
+        )
+        assertEquals(
+            setOf("2026-12-24|morning_greeting"),
+            decoded.data.bond.processedRitualKeys,
+        )
+
+        val root = BackupJson.parse(encoded) as JsonObject
+        val data = root.entries.getValue("data") as JsonObject
+        val bond = data.entries.getValue("bond") as JsonObject
+        val oldBond = JsonObject(bond.entries - "processedRitualKeys")
+        val oldData = JsonObject(data.entries - "dailyRituals" + ("bond" to oldBond))
+        val oldRoot = JsonObject(root.entries + ("data" to oldData))
+
+        val oldDecoded = BackupCodec.decode(BackupJson.write(oldRoot))
+        assertEquals(BackupDailyRituals(), oldDecoded.data.dailyRituals)
+        assertTrue(oldDecoded.data.bond.processedRitualKeys.isEmpty())
+        assertEquals(30L, oldDecoded.data.bond.totalPoints)
+        assertEquals(3, oldDecoded.data.bond.interactionsToday)
     }
 
     @Test

@@ -125,8 +125,30 @@ object BackupCodec {
                 "interactionDate" to canonical.bond.interactionDate.toJsonStringOrNull(),
                 "interactionsToday" to JsonNumber.of(canonical.bond.interactionsToday),
                 "pendingMilestoneLevel" to pendingMilestone,
+                "greetingDate" to canonical.bond.greetingDate.toJsonStringOrNull(),
+                "questInteractionDate" to canonical.bond.questInteractionDate.toJsonStringOrNull(),
+                "processedRitualKeys" to canonical.bond.processedRitualKeys.toJsonArray(),
             ),
         )
+        val dailyRituals = JsonObject(
+            linkedMapOf(
+                "activeDate" to canonical.dailyRituals.activeDate.toJsonStringOrNull(),
+                "completedIds" to canonical.dailyRituals.completedIds.toJsonArray(),
+            ),
+        )
+        val memories = canonical.memories.entries.map { memory ->
+            JsonObject(
+                linkedMapOf(
+                    "id" to JsonString(memory.id),
+                    "eventType" to JsonString(memory.eventType),
+                    "title" to JsonString(memory.title),
+                    "description" to JsonString(memory.description),
+                    "date" to JsonString(memory.date),
+                    "milestone" to memory.milestone.toJsonStringOrNull(),
+                    "recordedAtEpochMillis" to JsonNumber.of(memory.recordedAtEpochMillis),
+                ),
+            )
+        }
         val reminder = JsonObject(
             linkedMapOf(
                 "enabled" to JsonBoolean(canonical.reminder.enabled),
@@ -157,6 +179,12 @@ object BackupCodec {
                 "reminder" to reminder,
                 "quickBall" to quickBall,
                 "customization" to customization,
+                "dailyRituals" to dailyRituals,
+                "memories" to JsonObject(
+                    linkedMapOf(
+                        "entries" to JsonArray(memories),
+                    ),
+                ),
             ),
         )
     }
@@ -284,6 +312,21 @@ object BackupCodec {
                 "$path.bond.interactionsToday",
             ),
             pendingMilestoneLevel = pendingMilestone,
+            greetingDate = optionalNullableString(
+                bondObject,
+                "greetingDate",
+                "$path.bond.greetingDate",
+            ),
+            questInteractionDate = optionalNullableString(
+                bondObject,
+                "questInteractionDate",
+                "$path.bond.questInteractionDate",
+            ),
+            processedRitualKeys = optionalStringSet(
+                bondObject,
+                "processedRitualKeys",
+                "$path.bond.processedRitualKeys",
+            ),
         )
 
         val reminderObject = asObject(requireField(data, "reminder", path), "$path.reminder")
@@ -340,6 +383,63 @@ object BackupCodec {
             )
         } ?: BackupCustomization()
 
+        val dailyRituals = data.entries["dailyRituals"]?.let { ritualsValue ->
+            val ritualsPath = "$path.dailyRituals"
+            val ritualsObject = asObject(ritualsValue, ritualsPath)
+            BackupDailyRituals(
+                activeDate = asNullableString(
+                    requireField(ritualsObject, "activeDate", ritualsPath),
+                    "$ritualsPath.activeDate",
+                ),
+                completedIds = asStringSet(
+                    requireField(ritualsObject, "completedIds", ritualsPath),
+                    "$ritualsPath.completedIds",
+                ),
+            )
+        } ?: BackupDailyRituals()
+
+        val memories = data.entries["memories"]?.let { memoriesValue ->
+            val memoriesPath = "$path.memories"
+            val memoriesObject = asObject(memoriesValue, memoriesPath)
+            val entries = asArray(
+                requireField(memoriesObject, "entries", memoriesPath),
+                "$memoriesPath.entries",
+            ).values.mapIndexed { index, entryValue ->
+                val entryPath = "$memoriesPath.entries[$index]"
+                val entry = asObject(entryValue, entryPath)
+                BackupMemory(
+                    id = asString(requireField(entry, "id", entryPath), "$entryPath.id"),
+                    eventType = asString(
+                        requireField(entry, "eventType", entryPath),
+                        "$entryPath.eventType",
+                    ),
+                    title = asString(
+                        requireField(entry, "title", entryPath),
+                        "$entryPath.title",
+                    ),
+                    description = asString(
+                        requireField(entry, "description", entryPath),
+                        "$entryPath.description",
+                    ),
+                    date = asString(
+                        requireField(entry, "date", entryPath),
+                        "$entryPath.date",
+                    ),
+                    milestone = optionalNullableString(
+                        entry,
+                        "milestone",
+                        "$entryPath.milestone",
+                    ),
+                    recordedAtEpochMillis = optionalLong(
+                        entry,
+                        "recordedAtEpochMillis",
+                        "$entryPath.recordedAtEpochMillis",
+                    ),
+                )
+            }
+            BackupMemories(entries = entries)
+        } ?: BackupMemories()
+
         return BackupData(
             quests = BackupQuests(
                 activeDate = activeDate,
@@ -352,6 +452,8 @@ object BackupCodec {
             reminder = reminder,
             quickBall = quickBall,
             customization = customization,
+            dailyRituals = dailyRituals,
+            memories = memories,
         )
     }
 
@@ -371,6 +473,33 @@ object BackupCodec {
         JsonNull -> null
         is JsonString -> value.value
         else -> throw BackupFormatException("$path must be a string or null")
+    }
+
+    private fun optionalNullableString(
+        container: JsonObject,
+        name: String,
+        path: String,
+    ): String? {
+        val value = container.entries[name] ?: return null
+        return asNullableString(value, path)
+    }
+
+    private fun optionalStringSet(
+        container: JsonObject,
+        name: String,
+        path: String,
+    ): Set<String> {
+        val value = container.entries[name] ?: return emptySet()
+        return asStringSet(value, path)
+    }
+
+    private fun optionalLong(
+        container: JsonObject,
+        name: String,
+        path: String,
+    ): Long {
+        val value = container.entries[name] ?: return 0L
+        return asLong(value, path)
     }
 
     private fun asBoolean(value: JsonValue, path: String): Boolean =

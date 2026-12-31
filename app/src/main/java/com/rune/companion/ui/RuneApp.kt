@@ -39,6 +39,7 @@ import com.rune.companion.ui.collection.RuneCollectionScreen
 import com.rune.companion.ui.components.RuneBackdrop
 import com.rune.companion.ui.customization.RuneCustomizationScreen
 import com.rune.companion.ui.home.RuneHomeScreen
+import com.rune.companion.ui.rituals.RuneDailyRitualsScreen
 import com.rune.companion.ui.navigation.RuneAppNavigationState
 import com.rune.companion.ui.navigation.RuneDestination
 import com.rune.companion.ui.navigation.RuneSecondaryScreen
@@ -58,17 +59,20 @@ fun RuneApp() {
     var selectedDestination by rememberSaveable { mutableStateOf(RuneDestination.Home) }
     var showAchievements by rememberSaveable { mutableStateOf(false) }
     var showCustomization by rememberSaveable { mutableStateOf(false) }
+    var showDailyRituals by rememberSaveable { mutableStateOf(false) }
     var showQuickBallItems by rememberSaveable { mutableStateOf(false) }
     val navigation = RuneAppNavigationState(
         selectedDestination = selectedDestination,
         showAchievements = showAchievements,
         showCustomization = showCustomization,
+        showDailyRituals = showDailyRituals,
         showQuickBallItems = showQuickBallItems,
     )
     val applyNavigation: (RuneAppNavigationState) -> Unit = { next ->
         selectedDestination = next.selectedDestination
         showAchievements = next.showAchievements
         showCustomization = next.showCustomization
+        showDailyRituals = next.showDailyRituals
         showQuickBallItems = next.showQuickBallItems
     }
     BackHandler(enabled = navigation.backEnabled) {
@@ -106,6 +110,12 @@ fun RuneApp() {
                         onBackFromCustomization = {
                             applyNavigation(navigation.closeCustomization())
                         },
+                        onOpenDailyRituals = {
+                            applyNavigation(navigation.openDailyRituals())
+                        },
+                        onBackFromDailyRituals = {
+                            applyNavigation(navigation.closeDailyRituals())
+                        },
                         onOpenQuickBallItems = {
                             applyNavigation(navigation.openQuickBallItems())
                         },
@@ -139,6 +149,12 @@ fun RuneApp() {
                         onBackFromCustomization = {
                             applyNavigation(navigation.closeCustomization())
                         },
+                        onOpenDailyRituals = {
+                            applyNavigation(navigation.openDailyRituals())
+                        },
+                        onBackFromDailyRituals = {
+                            applyNavigation(navigation.closeDailyRituals())
+                        },
                         onOpenQuickBallItems = {
                             applyNavigation(navigation.openQuickBallItems())
                         },
@@ -169,6 +185,8 @@ private fun RuneDestinationContent(
     onBackFromAchievements: () -> Unit,
     onOpenCustomization: () -> Unit,
     onBackFromCustomization: () -> Unit,
+    onOpenDailyRituals: () -> Unit,
+    onBackFromDailyRituals: () -> Unit,
     onOpenQuickBallItems: () -> Unit,
     onBackFromQuickBallItems: () -> Unit,
     modifier: Modifier = Modifier,
@@ -177,6 +195,14 @@ private fun RuneDestinationContent(
         RuneSecondaryScreen.CUSTOMIZATION -> {
             RuneCustomizationScreen(
                 onBack = onBackFromCustomization,
+                modifier = modifier,
+            )
+            return
+        }
+
+        RuneSecondaryScreen.DAILY_RITUALS -> {
+            RuneDailyRitualsScreen(
+                onBack = onBackFromDailyRituals,
                 modifier = modifier,
             )
             return
@@ -204,6 +230,7 @@ private fun RuneDestinationContent(
         RuneDestination.Home -> RuneHomeScreen(
             modifier = modifier,
             onOpenCustomization = onOpenCustomization,
+            onOpenDailyRituals = onOpenDailyRituals,
         )
         RuneDestination.Quests -> RuneQuestsScreen(modifier = modifier)
         RuneDestination.Collection -> RuneCollectionScreen(modifier = modifier)

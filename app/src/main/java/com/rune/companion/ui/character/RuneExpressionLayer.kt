@@ -28,6 +28,7 @@ fun RuneExpressionLayer(
     anchor: RuneAnchor?,
     idleTimeMs: State<Long>,
     modifier: Modifier = Modifier,
+    ambientMotionScale: Float = 0f,
 ) {
     val isNeutral = expression == RuneExpression.Neutral
     val expressionAsset = rememberRuneAsset(
@@ -47,6 +48,10 @@ fun RuneExpressionLayer(
         val timeMs = idleTimeMs.value
         val center = anchor?.toStagePoint(
             verticalOffset = RuneIdleMotion.bobOffset(timeMs),
+            horizontalOffset = RuneIdleMotion.gazeOffsetX(
+                timeMs = timeMs,
+                motionScale = ambientMotionScale,
+            ),
         ) ?: return@Canvas
         val blink = RuneIdleMotion.blinkAmount(timeMs)
         val selectedImage = validExpressionImage(expressionAsset)

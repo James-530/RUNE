@@ -103,6 +103,67 @@ class RuneAppNavigationTest {
     }
 
     @Test
+    fun dailyRituals_isSecondaryHomeScreenAndBackClosesIt() {
+        val home = RuneAppNavigationState()
+        val rituals = home.openDailyRituals()
+
+        assertTrue(rituals.backEnabled)
+        assertEquals(RuneDestination.Home, rituals.selectedDestination)
+        assertEquals(RuneSecondaryScreen.DAILY_RITUALS, rituals.secondaryScreen)
+        assertEquals(home, rituals.onBack())
+        assertFalse(rituals.openCustomization().showDailyRituals)
+        assertFalse(rituals.openQuickBallItems().showDailyRituals)
+        assertTrue(rituals.openDailyRituals().showDailyRituals)
+    }
+
+    @Test
+    fun quickNavigationDestinations_useExistingDestinationsAndBackReturnsHome() {
+        val home = RuneAppNavigationState()
+        val quickDestinations = listOf(
+            RuneDestination.Quests,
+            RuneDestination.Collection,
+            RuneDestination.Progression,
+        )
+
+        for (destination in quickDestinations) {
+            assertTrue(destination in RuneDestination.entries)
+            val navigated = home.selectDestination(destination)
+
+            assertEquals(destination, navigated.selectedDestination)
+            assertNull(navigated.secondaryScreen)
+            assertTrue(navigated.backEnabled)
+            assertEquals(home, navigated.onBack())
+        }
+    }
+
+    @Test
+    fun quickNavigationFromSecondaryScreen_clearsSecondaryStateAndBackReturnsHome() {
+        val home = RuneAppNavigationState()
+
+        val fromRituals = home.openDailyRituals()
+            .selectDestination(RuneDestination.Quests)
+        assertEquals(RuneDestination.Quests, fromRituals.selectedDestination)
+        assertFalse(fromRituals.showDailyRituals)
+        assertNull(fromRituals.secondaryScreen)
+        assertEquals(home, fromRituals.onBack())
+
+        val fromCustomization = home.openCustomization()
+            .selectDestination(RuneDestination.Collection)
+        assertEquals(RuneDestination.Collection, fromCustomization.selectedDestination)
+        assertFalse(fromCustomization.showCustomization)
+        assertNull(fromCustomization.secondaryScreen)
+        assertEquals(home, fromCustomization.onBack())
+    }
+
+    @Test
+    fun secondaryQuickNavigationTargets_closeBackToHome() {
+        val home = RuneAppNavigationState()
+
+        assertEquals(home, home.openDailyRituals().onBack())
+        assertEquals(home, home.openCustomization().onBack())
+    }
+
+    @Test
     fun backFromNonHomeDestination_returnsHome() {
         val progression = RuneAppNavigationState(
             selectedDestination = RuneDestination.Progression,

@@ -19,8 +19,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -33,10 +37,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rune.companion.R
+import com.rune.companion.behavior.RuneBehaviorEvent
+import com.rune.companion.bond.BondController
+import com.rune.companion.progression.ProgressionController
 import com.rune.companion.quickball.QuickBallController
+import com.rune.companion.quests.ClaimResult
+import com.rune.companion.quests.QuestClaimConfirmation
 import com.rune.companion.quests.QuestController
 import com.rune.companion.quests.QuestEvent
+import com.rune.companion.quests.QuestPresentationEngine
 import com.rune.companion.ui.character.rememberRuneBehaviorController
+import com.rune.companion.ui.character.rememberRuneBehaviorState
+import com.rune.companion.ui.components.RuneDialogueLine
 import com.rune.companion.ui.theme.RuneCyan
 import com.rune.companion.ui.theme.RuneSilver
 import com.rune.companion.ui.theme.RuneViolet
@@ -47,17 +59,26 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by QuestController.uiState.collectAsState()
     val behaviorController = rememberRuneBehaviorController()
+    val behaviorState by rememberRuneBehaviorState(behaviorController)
+    var claimConfirmation by remember { mutableStateOf<QuestClaimConfirmation?>(null) }
+    val onBehaviorEvent: (RuneBehaviorEvent) -> Boolean = { event ->
+        behaviorController?.publishEvent(event) ?: false
+    }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, behaviorController) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                refreshQuestsScreen(context)
+                refreshQuestsScreen(context, onBehaviorEvent)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshQuestsScreen(context, onBehaviorEvent)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -94,6 +115,23 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
                     ),
             )
             Spacer(Modifier.height(24.dp))
+            RuneDialogueLine(
+                dialogue = behaviorState.activeDialogue,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
+            val visibleConfirmation = claimConfirmation?.takeIf { it.date == uiState.activeDate }
+            if (visibleConfirmation != null) {
+                Spacer(Modifier.height(16.dp))
+                RuneQuestClaimConfirmationCard(
+                    confirmation = visibleConfirmation,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(),
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
@@ -109,17 +147,31 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    uiState.quests.forEach { quest ->
+                    RuneQuestOverviewCard(overview = uiState.presentation.overview)
+                    uiState.presentation.items.forEach { quest ->
                         RuneQuestCard(
                             quest = quest,
                             onClaim = {
-                                QuestController.claim(
+                                val result = QuestController.claim(
                                     context = context,
-                                    questId = quest.definition.id,
-                                    onBehaviorEvent = { event ->
-                                        behaviorController?.publishEvent(event) ?: false
-                                    },
+                                    questId = quest.quest.definition.id,
+                                    onBehaviorEvent = onBehaviorEvent,
                                 )
+                                if (result == ClaimResult.CLAIMED) {
+                                    claimConfirmation = QuestPresentationEngine.claimConfirmation(
+                                        result = result,
+                                        questId = quest.quest.definition.id,
+                                        presentation = QuestController.uiState.value.presentation,
+                                    )
+                                    ProgressionController.refresh(
+                                        context = context,
+                                        onBehaviorEvent = onBehaviorEvent,
+                                    )
+                                    BondController.refresh(
+                                        context = context,
+                                        onBehaviorEvent = onBehaviorEvent,
+                                    )
+                                }
                             },
                         )
                     }
@@ -130,10 +182,21 @@ fun RuneQuestsScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private fun refreshQuestsScreen(context: Context) {
+private fun refreshQuestsScreen(
+    context: Context,
+    onBehaviorEvent: (RuneBehaviorEvent) -> Boolean,
+) {
     QuestController.refresh(context)
-    QuestController.recordEvent(context, QuestEvent.QUESTS_OPENED)
+    QuestController.recordEvent(
+        context = context,
+        event = QuestEvent.QUESTS_OPENED,
+        onBehaviorEvent = onBehaviorEvent,
+    )
     if (QuickBallController.isRunning.value) {
-        QuestController.recordEvent(context, QuestEvent.QUICK_BALL_ACTIVE)
+        QuestController.recordEvent(
+            context = context,
+            event = QuestEvent.QUICK_BALL_ACTIVE,
+            onBehaviorEvent = onBehaviorEvent,
+        )
     }
 }

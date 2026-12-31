@@ -1,5 +1,7 @@
 package com.rune.companion.behavior
 
+import com.rune.companion.ambient.AmbientEngine
+import com.rune.companion.ambient.AmbientSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +14,10 @@ data class RunePendingGreeting(
 data class RuneBehaviorSnapshot(
     val pendingGreeting: RunePendingGreeting? = null,
     val activeReaction: RuneBehaviorReaction? = null,
-)
+) {
+    val activeDialogue: RuneDialogue?
+        get() = activeReaction?.dialogue
+}
 
 /**
  * Shared, in-memory behavior controller. Time is injected so the controller can
@@ -23,6 +28,7 @@ data class RuneBehaviorSnapshot(
 class RuneBehaviorController(
     private val nowMs: () -> Long,
     private val config: RuneBehaviorConfig = RuneBehaviorConfig.Default,
+    private val ambientSettings: () -> AmbientSettings = { AmbientSettings() },
 ) {
     private val foregroundGate = RuneForegroundGate()
     private var behaviorState = RuneBehaviorState()
@@ -30,6 +36,8 @@ class RuneBehaviorController(
     private var greetingSequence: Long = 0L
     private var idleEligibleSinceMs: Long? = null
     private var idleMomentSequence: Long = 0L
+    private var ambientMomentIndex: Long = 0L
+    private var generatedEventSequence: Long = 0L
 
     private val _state = MutableStateFlow(RuneBehaviorSnapshot())
     val state: StateFlow<RuneBehaviorSnapshot> = _state.asStateFlow()
@@ -76,6 +84,34 @@ class RuneBehaviorController(
     @Synchronized
     fun publishEvent(event: RuneBehaviorEvent): Boolean {
         val now = nowMs()
+        return publishEventAt(event, now)
+    }
+
+    @Synchronized
+    fun onHomeOpened(): Boolean = publishGeneratedEvent(RuneBehaviorEventType.HomeOpened)
+
+    @Synchronized
+    fun onCollectionOpened(): Boolean =
+        publishGeneratedEvent(RuneBehaviorEventType.CollectionOpened)
+
+    @Synchronized
+    fun onProgressionVisited(): Boolean =
+        publishGeneratedEvent(RuneBehaviorEventType.ProgressionVisited)
+
+    @Synchronized
+    fun onRuneTapped(): Boolean = publishGeneratedEvent(RuneBehaviorEventType.TapRune)
+
+    private fun publishGeneratedEvent(type: RuneBehaviorEventType): Boolean {
+        val now = nowMs()
+        generatedEventSequence += 1L
+        val event = RuneBehaviorEvent(
+            type = type,
+            identity = "${type.name.lowercase()}-$now-$generatedEventSequence",
+        )
+        return publishEventAt(event, now)
+    }
+
+    private fun publishEventAt(event: RuneBehaviorEvent, now: Long): Boolean {
         val result = RuneBehaviorEngine.onEvent(
             state = behaviorState,
             event = event,
@@ -99,16 +135,17 @@ class RuneBehaviorController(
     @Synchronized
     fun idleMomentDelayRemainingMs(isEligible: Boolean): Long? {
         val now = nowMs().coerceAtLeast(0L)
-        if (!isEligible || !foregroundGate.state.isStarted) {
+        val delayMs = AmbientEngine.idleDelayMs(ambientSettings())
+        if (!isEligible || !foregroundGate.state.isStarted || delayMs == null) {
             idleEligibleSinceMs = null
             return null
         }
         val since = idleEligibleSinceMs
         if (since == null || now < since) {
             idleEligibleSinceMs = now
-            return IDLE_MOMENT_DELAY_MS
+            return delayMs
         }
-        return (IDLE_MOMENT_DELAY_MS - (now - since)).coerceAtLeast(0L)
+        return (delayMs - (now - since)).coerceAtLeast(0L)
     }
 
     @Synchronized
@@ -118,6 +155,12 @@ class RuneBehaviorController(
 
     @Synchronized
     fun publishIdleMoment(isEligible: Boolean): Boolean {
+        val settings = ambientSettings()
+        val moment = AmbientEngine.nextMoment(ambientMomentIndex, settings)
+        if (moment == null) {
+            idleEligibleSinceMs = null
+            return false
+        }
         val remainingMs = idleMomentDelayRemainingMs(isEligible) ?: return false
         if (remainingMs > 0L) return false
         val now = nowMs()
@@ -128,12 +171,15 @@ class RuneBehaviorController(
             event = RuneBehaviorEvent(
                 type = RuneBehaviorEventType.SubtleIdleMoment,
                 identity = "subtle-idle-moment-$now-$idleMomentSequence",
+                expression = moment.expression,
+                dialogue = moment.dialogue,
             ),
             nowMs = now,
             config = config,
         )
         if (result.accepted) {
             behaviorState = result.state
+            ambientMomentIndex += 1L
         }
         publish(now)
         return result.accepted
@@ -164,6 +210,6 @@ class RuneBehaviorController(
     }
 
     companion object {
-        const val IDLE_MOMENT_DELAY_MS = 12_000L
+        const val IDLE_MOMENT_DELAY_MS = AmbientEngine.DEFAULT_IDLE_DELAY_MS
     }
 }

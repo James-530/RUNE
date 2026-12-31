@@ -4,11 +4,15 @@ import android.content.Context
 import android.util.Log
 import com.rune.companion.behavior.RuneBehaviorEvent
 import com.rune.companion.behavior.RuneBehaviorEventType
+import com.rune.companion.memory.EchoArchiveController
+import com.rune.companion.memory.MemoryCatalog
+import com.rune.companion.memory.MemoryEntry
 import com.rune.companion.quests.DailyQuestCatalog
 import com.rune.companion.quests.QuestStateStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 
 data class ProgressionUiState(
     val loaded: Boolean = false,
@@ -39,11 +43,22 @@ object ProgressionController {
         }
         if (result.saved) {
             state = result.state
+            val newLevel = ProgressionEngine.levelForXp(result.state.totalXp)
             progressionLevelUpBehaviorEvents(
                 saved = result.saved,
                 previousLevel = previousLevel,
-                newLevel = ProgressionEngine.levelForXp(result.state.totalXp),
+                newLevel = newLevel,
             ).forEach { event -> onBehaviorEvent(event) }
+            EchoArchiveController.recordAll(
+                context = appContext,
+                newMemories = progressionArchiveMemories(
+                    saved = result.saved,
+                    previousLevel = previousLevel,
+                    newLevel = newLevel,
+                    date = LocalDate.now().toString(),
+                    recordedAtEpochMillis = System.currentTimeMillis(),
+                ),
+            )
         } else {
             Log.w(TAG, "Unable to save progression; keeping last saved state")
         }
@@ -83,6 +98,25 @@ object ProgressionController {
             loaded = true,
             progress = ProgressionEngine.levelProgress(current.totalXp),
             pendingLevelUp = current.pendingLevelUp,
+        )
+    }
+}
+
+internal fun progressionArchiveMemories(
+    saved: Boolean,
+    previousLevel: Int,
+    newLevel: Int,
+    date: String,
+    recordedAtEpochMillis: Long,
+): List<MemoryEntry> {
+    if (!saved || date.isBlank()) return emptyList()
+    val startLevel = previousLevel.coerceAtLeast(1) + 1
+    if (newLevel < startLevel) return emptyList()
+    return (startLevel..newLevel).map { level ->
+        MemoryCatalog.playerLevelUp(
+            date = date,
+            level = level,
+            recordedAtEpochMillis = recordedAtEpochMillis,
         )
     }
 }

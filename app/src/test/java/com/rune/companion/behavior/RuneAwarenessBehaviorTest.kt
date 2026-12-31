@@ -44,7 +44,7 @@ class RuneAwarenessBehaviorTest {
             .map { it.priority }
         assertTrue(otherPriorities.all { it > RuneBehaviorEventType.AwarenessMoment.priority })
         assertEquals(
-            listOf(6, 5, 4, 3, 2, 1, 0),
+            listOf(6, 5, 4, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0),
             otherPriorities,
         )
     }

@@ -41,8 +41,11 @@ internal fun DrawScope.drawRuneImage(
     )
 }
 
-internal fun RuneAnchor.toStagePoint(verticalOffset: Float = 0f): Offset =
+internal fun RuneAnchor.toStagePoint(
+    verticalOffset: Float = 0f,
+    horizontalOffset: Float = 0f,
+): Offset =
     Offset(
-        x = x * RuneStageSpec.STAGE_WIDTH,
+        x = x * RuneStageSpec.STAGE_WIDTH + horizontalOffset,
         y = y * RuneStageSpec.STAGE_HEIGHT + verticalOffset,
     )

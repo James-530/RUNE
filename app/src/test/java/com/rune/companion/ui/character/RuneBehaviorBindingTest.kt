@@ -94,6 +94,26 @@ class RuneBehaviorBindingTest {
                 hasPendingGreeting = true,
             ),
         )
+        assertFalse(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+                ambientEnabled = false,
+            ),
+        )
+        assertTrue(
+            RuneCharacterBehaviorRules.isIdleMomentEligible(
+                isVisible = true,
+                isResumed = true,
+                hasCharacter = true,
+                hasActiveReaction = false,
+                hasPendingGreeting = false,
+                ambientEnabled = true,
+            ),
+        )
     }
 
     @Test
